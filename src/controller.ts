@@ -1134,7 +1134,7 @@ export class Controller implements vscode.Disposable {
       // The token travels in the URL fragment, which browsers never send to the site's server.
       await this.openWeb(comesBack ? `${e.url}#cpforge-import=${token}:${this.server.port}` : e.url);
       const send = comesBack
-        ? "Opened it in your browser: the CP Forge Submit extension reads it there and fills in this form by itself (without that extension, click Competitive Companion's green + on the page)."
+        ? "Opened it in your browser: the CP Forge Submit extension reads it there and the problem is created here by itself (without that extension, click Competitive Companion's green + on the page)."
         : this.server.listening
           ? "Opened the problem in your browser: click Competitive Companion's green + there and it arrives here."
           : `Opened the problem in your browser, but CP Forge is not listening on port ${this.server.port} (${this.server.error ?? 'stopped'}), so Competitive Companion cannot send it yet. Use Fix at the bottom of the panel.`;
@@ -1191,7 +1191,7 @@ export class Controller implements vscode.Disposable {
     });
     if (fromBrowser) {
       void vscode.commands.executeCommand('cpforge.panel.focus');
-      void vscode.window.showInformationMessage(`CP Forge: "${p.name}" came back from your browser. Check it and click Create problem.`);
+      void vscode.window.showInformationMessage(`CP Forge: "${p.name}" came back from your browser.`);
     }
   }
 

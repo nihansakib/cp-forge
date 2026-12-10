@@ -87,7 +87,7 @@ You can also open any solution file and add testcases by hand with **+ Test**.
 
 ## Import from a site
 
-At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*), pick a site and paste a link or type the problem's ID. A pasted link picks its site by itself. **Import** fills in the name, contest, link, limits and samples; check them and click **Create problem**. Press **Enter** in the link box to import.
+At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*), pick a site and paste a link or type the problem's ID. A pasted link picks its site by itself. **Import** reads the name, contest, link, limits and samples and creates the problem right away, in the language chosen in the form: the file opens, ready for your code. To change something later, click the **settings** icon next to *Create Problem*. Press **Enter** in the link box to import.
 
 | Site | Example ID | |
 |---|---|---|
@@ -106,7 +106,7 @@ At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*)
 **Browser checks.** Codeforces (and now and then AtCoder or CSES) sometimes shows programs a "verify you are a browser" page instead of the problem. CP Forge never answers or works around that check. Instead:
 
 1. It asks again a few seconds later, twice: the check comes and goes, so this usually gets the problem.
-2. If the check is still there, the problem opens in your browser, where it loads normally, and the **CP Forge Submit** browser extension (see [Submit](#submit)) sends the page back to VS Code by itself. The form fills in as if Import had read it, and you click **Create problem**. Without that extension, click Competitive Companion's green **+** on the page instead.
+2. If the check is still there, the problem opens in your browser, where it loads normally, and the **CP Forge Submit** browser extension (see [Submit](#submit)) sends the page back to VS Code by itself. The problem is created as if Import had read it. Without that extension, click Competitive Companion's green **+** on the page instead.
 
 The sites in the last row block programs that are not browsers, or build their pages with JavaScript. CP Forge does not try to get around that: it opens the problem in your browser, and the green **+** of Competitive Companion sends it to CP Forge as usual. Any other link is opened the same way. (GeeksforGeeks, TopCoder and Codewars are not supported: Competitive Companion does not read them either.)
 

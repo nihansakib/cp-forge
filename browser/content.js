@@ -412,7 +412,7 @@
       /* keep the page as shown */
     }
     const r = await send('import', { token: m.token, port: m.port, html });
-    if (r && r.ok) banner(`"${r.name}" is in VS Code now: check it there and click Create problem.`, 'ok');
+    if (r && r.ok) banner(`"${r.name}" is in VS Code now.`, 'ok');
     else banner((r && r.error) || 'Could not reach VS Code.', 'error');
   }
 

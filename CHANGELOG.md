@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Import always gets the problem**: when Codeforces (or AtCoder, CSES) asks for a browser check, Import asks again twice, a few seconds apart; if the check stays, the problem opens in your browser and the CP Forge Submit extension (0.5.2) sends the page back, so the form fills in by itself. The check itself is never answered or worked around.
+- **Import creates the problem right away**: paste a link, click Import, and the file opens with its samples, in the language chosen in the form. Change details later with the settings icon.
+- **Import always gets the problem**: when Codeforces (or AtCoder, CSES) asks for a browser check, Import asks again twice, a few seconds apart; if the check stays, the problem opens in your browser and the CP Forge Submit extension (0.5.2) sends the page back, so the problem is created by itself. The check itself is never answered or worked around.
 - A Codeforces link with no problem behind it (a gym or contest that does not exist) now says so, instead of creating an empty problem named after another contest.
 
 ## 0.5.1

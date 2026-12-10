@@ -113,6 +113,13 @@
       if (m.site) form.data.site = lastSite = m.site;
       if (m.ok && m.patch) Object.assign(form.data, m.patch);
       form.importNote = { kind: m.ok ? 'ok' : m.opened ? 'info' : 'err', text: m.message };
+      // An imported problem is created right away (in the language chosen in the form) and opens.
+      const create = m.ok && m.patch && form.mode === 'create' && !form.busy && String(form.data.name || '').trim();
+      if (create) {
+        form.busy = true;
+        form.error = '';
+        post('createProblem', { form: Object.assign({}, form.data) });
+      }
       persist();
       render();
     } else if (m.type === 'closeForm' && form) {

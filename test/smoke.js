@@ -951,6 +951,28 @@ async function runJudge(cr, input, expected, extra = {}) {
   };
   const TOKEN = '0123456789abcdef0123456789abcdef';
   const sub = { site: 'codeforces', problem: { contest: '71', index: 'A' }, code: 'int main(){return 0;}\n', language: 'cpp', fileName: 'A.cpp' };
+  await test('panel: an imported problem is created right away', async () => {
+    const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', { url: 'https://panel.test/', runScripts: 'outside-only', pretendToBeVisual: true });
+    const posted = [];
+    dom.window.acquireVsCodeApi = () => ({ postMessage: (m) => posted.push(m), getState: () => ({}), setState() {} });
+    dom.window.eval(fs.readFileSync(path.join(__dirname, '..', 'media', 'panel.js'), 'utf8'));
+    const meta = { sites: [{ id: 'codeforces', name: 'Codeforces', mode: 'import' }], languages: [{ id: 'cpp', name: 'C++', ext: '.cpp' }], defaultLanguage: 'cpp', folder: '/w', timeLimit: 2000, checker: 'token' };
+    const msg = (data) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data }));
+    msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true }, meta, formRequest: { mode: 'create', nonce: 1 } } });
+    const patch = { name: 'A. Short Sort', group: 'Codeforces Round 898 (Div. 4)', url: 'https://codeforces.com/contest/1873/problem/A', timeLimit: 1000, memoryLimit: 256, tests: [{ input: '1\nabc\n', output: 'YES\n' }] };
+    msg({ type: 'importResult', ok: true, site: 'codeforces', message: 'Imported from Codeforces: 1 sample.', patch });
+    const created = posted.filter((m) => m.type === 'createProblem');
+    assert.strictEqual(created.length, 1, 'createProblem sent once');
+    assert.strictEqual(created[0].form.name, 'A. Short Sort');
+    assert.strictEqual(created[0].form.language, 'cpp');
+    assert.deepStrictEqual(created[0].form.tests, patch.tests);
+    // A failed import creates nothing.
+    msg({ type: 'formResult', ok: true });
+    msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true }, meta, formRequest: { mode: 'create', nonce: 2 } } });
+    msg({ type: 'importResult', ok: false, message: 'Codeforces shows no problem at this link.' });
+    assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
+    dom.window.close();
+  });
   await test('browser extension: a problem Import opened is sent back to VS Code', async () => {
     const statement = '<div class="problem-statement"><div class="title">A. Watermelon</div><div class="input"><pre>8</pre></div></div>';
     const page = fakePage(`https://codeforces.com/contest/4/problem/A?locale=en#cpforge-import=${TOKEN}:27121`, statement, { import: () => ({ ok: true, name: 'A. Watermelon' }) });
