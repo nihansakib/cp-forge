@@ -413,5 +413,10 @@
     "@vscode/vsce": "^3.2.0",
     "jsdom": "^25.0.1",
     "typescript": "^5.4.0"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8",
+    "css-what": "^8.1.0"
   }
 }
