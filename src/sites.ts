@@ -287,7 +287,11 @@ type Parsed = Omit<ImportedProblem, 'site' | 'siteName' | 'url'>;
 export const parsers = {
   codeforces(html: string): Parsed {
     const start = html.indexOf('class="problem-statement"');
-    const body = start >= 0 ? html.slice(start) : html;
+    // A problem that does not exist (or a private gym) redirects to another page without a statement.
+    if (start < 0) {
+      throw new ImportError('Codeforces shows no problem at this link. Check the contest number and the problem letter; a private gym needs you to log in, so open it in your browser and use Competitive Companion.');
+    }
+    const body = html.slice(start);
     const title = first(body, /<div class="title">([\s\S]*?)<\/div>/);
     return {
       name: title ? inlineText(title) : '',

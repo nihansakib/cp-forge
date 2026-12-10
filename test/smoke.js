@@ -343,6 +343,9 @@ async function runJudge(cr, input, expected, extra = {}) {
     await assert.rejects(sites.importProblem('cses', 'https://www.spoj.com/problems/TEST/', blocked), (e) => e instanceof sites.BrowserNeeded && e.reason === 'browser' && e.site.id === 'spoj');
     await assert.rejects(sites.importProblem('spoj', 'test', blocked), (e) => e instanceof sites.BrowserNeeded && e.url === 'https://www.spoj.com/problems/TEST/');
     await assert.rejects(sites.importProblem('cses', 'https://example.com/p/1', blocked), (e) => e instanceof sites.BrowserNeeded && e.reason === 'unknown');
+    // A gym that does not exist redirects to the home page: no statement, so no fake problem.
+    const home = fakeGet({ 'https://codeforces.com/': { body: '<div class="roundbox"><div class="title">Codeforces Round 1140 (Div. 3)</div></div>' } });
+    await assert.rejects(sites.importProblem('codeforces', 'https://codeforces.com/gym/420000/problem/A', home), (e) => e instanceof sites.ImportError && /no problem at this link/.test(e.message));
     const missing = fakeGet({ 'https://cses.fi/': { status: 404, body: '' } });
     await assert.rejects(sites.importProblem('cses', '99999', missing), /no such problem/);
     await assert.rejects(sites.importProblem('cses', '  ', missing), /Paste a problem link/);
