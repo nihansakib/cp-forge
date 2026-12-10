@@ -90,7 +90,7 @@ At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*)
 
 | Site | Example ID | |
 |---|---|---|
-| Codeforces (contests, gym, groups) | `4A`, `1900/B` | Imported. Codeforces sometimes asks for a browser check: CP Forge asks again a moment later, and only if the check is still there does the problem open in your browser |
+| Codeforces (contests, gym, groups) | `4A`, `1900/B` | Imported (see *Browser checks* below) |
 | AtCoder | `abc300_a`, `abc300 a` | Imported |
 | CodeChef | `FLOW001`, `START100A/ABC` | Imported (CodeChef does not publish a memory limit) |
 | CSES | `1068` | Imported |
@@ -101,6 +101,11 @@ At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*)
 | LeetCode | `two-sum`, `1` | Imported, with a local runner for C++ and Python (see below) |
 | Baekjoon | `1000` | Imported |
 | LightOJ, SPOJ, Virtual Judge, HackerRank, HackerEarth, UVa, DMOJ, Eolymp, beecrowd, Luogu, USACO, Aizu, Library Checker, AcWing, NowCoder, LibreOJ, UOJ, TLX, Hydro, PTA, CodeDrills | link or ID | Opened in your browser |
+
+**Browser checks.** Codeforces (and now and then AtCoder or CSES) sometimes shows programs a "verify you are a browser" page instead of the problem. CP Forge never answers or works around that check. Instead:
+
+1. It asks again a few seconds later, twice: the check comes and goes, so this usually gets the problem.
+2. If the check is still there, the problem opens in your browser, where it loads normally, and the **CP Forge Submit** browser extension (see [Submit](#submit)) sends the page back to VS Code by itself. The form fills in as if Import had read it, and you click **Create problem**. Without that extension, click Competitive Companion's green **+** on the page instead.
 
 The sites in the last row block programs that are not browsers, or build their pages with JavaScript. CP Forge does not try to get around that: it opens the problem in your browser, and the green **+** of Competitive Companion sends it to CP Forge as usual. Any other link is opened the same way. (GeeksforGeeks, TopCoder and Codewars are not supported: Competitive Companion does not read them either.)
 
@@ -122,7 +127,7 @@ Click **Submit to Codeforces** (or AtCoder, CSES…) under **Run All**, or run *
 
 **Install the browser extension once** (Chrome, Edge, Brave): open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `browser` folder of CP Forge (*CP Forge: Install the Browser Extension* shows where it is). Links from VS Code must open in that browser, so it should be your default browser. `npm run package:browser` builds `cp-forge-submit-<version>.zip` for the Chrome Web Store.
 
-Its toolbar icon shows the verdict of the submission in that tab (`…` while judging, then `AC`, `WA`, `TLE`…), and its popup says whether VS Code is reachable and how the last submission went. It waits for submit pages that build their form late, and follows the verdict as the page updates it.
+It also brings problems back from the browser when a site asks CP Forge for a browser check (see [Import from a site](#import-from-a-site)). Its toolbar icon shows the verdict of the submission in that tab (`…` while judging, then `AC`, `WA`, `TLE`…), and its popup says whether VS Code is reachable and how the last submission went. It waits for submit pages that build their form late, and follows the verdict as the page updates it.
 
 | Site | Submit | Verdict in VS Code |
 |---|---|---|

@@ -23,6 +23,8 @@ Include the version, your operating system, and the steps to reproduce. You will
 - checks the type and size of every field of an incoming problem before it is used; file names are reduced to letters, digits and `_`, so a problem cannot write outside its folder;
 - caps a request body at 64 MB.
 
+**Importing through the browser**: when a judge shows CP Forge a browser check, Import opens the problem in the user's browser with a random 128-bit token in the URL fragment (never sent to the site), valid for 15 minutes and for one problem. The CP Forge Submit extension sends that page back with the token; CP Forge reads it with the same parser as Import, only for the page it opened itself. The check is never answered or worked around: the page is the one the user's own browser loaded.
+
 **Submitting**: each submission gets a random 128-bit token that expires after 30 minutes, and the submission routes refuse web pages just like the rest of the listener. The browser extension fills in the form in the user's own logged-in tab and never reads passwords or cookies. It only talks to `127.0.0.1` and the judge sites listed in its manifest.
 
 **Workspace Trust**: in Restricted Mode CP Forge compiles and runs nothing, and the workspace settings that name commands or paths (`cpforge.languages`, `cpforge.cppCompiler`, `cpforge.templates`, `cpforge.problemsFolder`, `cpforge.runOnSave`, `cpforge.submitLanguage`, `cpforge.parallelTests`) are ignored until the folder is trusted.

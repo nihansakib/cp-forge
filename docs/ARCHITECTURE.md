@@ -77,7 +77,7 @@ flowchart LR
 
 **Comparing big outputs in place.** Outputs are compared by walking both strings token by token instead of splitting them. A 20 MB output is checked in about 0.1 s, and only the visible part of a wrong output is diffed for the panel.
 
-**The browser is not automated around bot checks.** Sites that block non-browser clients are opened in the user's browser, and Competitive Companion sends the problem from there. Submitting fills in the form in the user's own logged-in tab; CP Forge never sees passwords or cookies.
+**The browser is not automated around bot checks.** When a site shows CP Forge a browser check, Import asks again twice and then opens the problem in the user's own browser with a one-time token in the URL fragment. The CP Forge Submit extension sends the loaded page back with that token, and `sites.ts` reads it with the same parser as a direct import; Competitive Companion works too. Submitting fills in the form in the user's own logged-in tab; CP Forge never sees passwords or cookies.
 
 **Security model.** The listener binds only to loopback, rejects requests that carry a web page `Origin` and requests whose `Host` is not local (DNS rebinding). Each submission has a random 128-bit token that expires after 30 minutes. In an untrusted workspace nothing is compiled or run, and settings that name commands are ignored. See [SECURITY.md](../SECURITY.md).
 

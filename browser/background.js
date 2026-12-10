@@ -1,6 +1,6 @@
 // CP Forge Submit: talks to CP Forge in VS Code (http://127.0.0.1:<port>) for the content script,
 // remembers which tab is following which submission, fills in code editors inside the page, shows
-// the verdict on the toolbar icon, and answers the popup.
+// the verdict on the toolbar icon, sends problem pages that Import opened, and answers the popup.
 
 const key = (tabId) => `tab:${tabId}`;
 const DEFAULT_PORT = 27121;
@@ -85,6 +85,18 @@ function setEditors(code) {
 
 async function handleTab(msg, tabId) {
   switch (msg.type) {
+    case 'import': {
+      // A problem page that Import in VS Code opened: VS Code reads it with its own parser.
+      const port = Number(msg.port);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Not a port number.');
+      const r = await cpforge(port, '/cpforge/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: msg.token, html: msg.html }),
+      });
+      await badge(tabId, '✓', '#1e8e5a');
+      return { name: r.name };
+    }
     case 'fetch': {
       await badge(tabId, '↑', '#5b4bd6');
       const sub = await cpforge(msg.port, `/cpforge/submission/${msg.token}`);

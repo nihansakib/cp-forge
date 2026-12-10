@@ -106,7 +106,9 @@
       persist();
       render();
       (document.scrollingElement || document.documentElement).scrollTop = m.ok ? 0 : 1e6;
-    } else if (m.type === 'importResult' && form) {
+    } else if (m.type === 'importResult' && (form || m.open)) {
+      // A problem that came back from the browser opens the form if it was closed.
+      if (m.open && (!form || form.mode !== 'create')) openForm('create');
       form.importing = false;
       if (m.site) form.data.site = lastSite = m.site;
       if (m.ok && m.patch) Object.assign(form.data, m.patch);

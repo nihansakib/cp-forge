@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CP Forge Submit",
-  "version": "0.5.1",
-  "description": "Submit your solution from the CP Forge VS Code extension in one click: fills in the submit form on Codeforces, AtCoder and CSES, and brings the verdict back to VS Code.",
+  "version": "0.5.2",
+  "description": "Submits from CP Forge in VS Code and brings the verdict back; sends problems to VS Code when a judge asks for a browser check.",
   "author": "Nihan Sakib",
   "homepage_url": "https://nihansakib.com",
   "icons": {

@@ -349,6 +349,18 @@ async function runJudge(cr, input, expected, extra = {}) {
     await assert.rejects(sites.importProblem('codeforces', '4A', flaky), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked');
     assert.strictEqual(calls, -7);
   });
+  await test('a page sent back by the browser is read like an import', async () => {
+    const html = `<table><tr><th class="left"><a href="/contest/4">Codeforces Beta Round 4 (Div. 2 Only)</a></th></tr></table>
+      <div class="problem-statement"><div class="title">A. Watermelon</div>
+      <div class="time-limit"><div class="property-title">time limit per test</div>1 second</div>
+      <div class="input"><pre>8</pre></div><div class="output"><pre>YES</pre></div><p>$$$1 \\le w \\le 100$$$</p></div>`;
+    const p = await sites.importFromPage('https://codeforces.com/contest/4/problem/A?locale=en', html);
+    assert.strictEqual(p.name, 'A. Watermelon');
+    assert.strictEqual(p.url, 'https://codeforces.com/contest/4/problem/A');
+    assert.strictEqual(p.timeLimit, 1000);
+    assert.deepStrictEqual(p.tests, [{ input: '8\n', output: 'YES\n' }]);
+    await assert.rejects(sites.importFromPage('https://codeforces.com/contest/4/problem/A?locale=en', '<p>Just a moment...</p>'), sites.ImportError);
+  });
   await test('blocked and browser-only sites ask to open the browser', async () => {
     const blocked = fakeGet({ 'https://codeforces.com/': { status: 403, body: '<title>Just a moment...</title>' } });
     await assert.rejects(sites.importProblem('codeforces', '4A', blocked), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked' && e.url.startsWith('https://codeforces.com/contest/4/problem/A'));
@@ -384,7 +396,8 @@ async function runJudge(cr, input, expected, extra = {}) {
     const until = async (fn, what, ms) => {
       for (const t0 = Date.now(); !fn(); await new Promise((r) => setTimeout(r, 25))) if (Date.now() - t0 > ms) throw new Error('timed out: ' + what);
     };
-    const srv = new CompanionServer((p) => got.push(p.name), () => {}, () => ({ status: 200, body: { ok: true } }));
+    // Routes may answer later (the import route parses a page first).
+    const srv = new CompanionServer((p) => got.push(p.name), () => {}, async (m, p) => (p === '/cpforge/late' ? new Promise((r) => setTimeout(() => r({ status: 202 }), 50)) : { status: 200, body: { ok: true } }));
     srv.start(27196);
     await until(() => srv.listening || srv.error, 'listening', 5000);
     assert.ok(srv.listening, srv.error);
@@ -404,6 +417,7 @@ async function runJudge(cr, input, expected, extra = {}) {
       assert.strictEqual(await req('POST', '/', { Origin: 'https://evil.example', 'Content-Type': 'text/plain' }, problem('from a web page')), 403);
       assert.strictEqual(await req('POST', '/', { Host: 'evil.example:27196' }, problem('rebinding')), 403);
       assert.strictEqual(await req('GET', '/cpforge/ping', { Host: 'evil.example:27196', Origin: 'chrome-extension://x' }), 403);
+      assert.strictEqual(await req('POST', '/cpforge/late', { Origin: 'chrome-extension://abcdef' }, '{}'), 202);
       assert.strictEqual(await req('POST', '/', { Origin: 'chrome-extension://abcdef' }, problem('Competitive Companion')), 200);
       assert.strictEqual(await req('POST', '/', { Origin: 'moz-extension://abcdef', Host: 'localhost:27196' }, problem('Firefox')), 200);
       await until(() => got.length === 2, 'problems', 3000);
@@ -893,6 +907,8 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.deepStrictEqual(content.parseMarker('https://cses.fi/problemset/submit/1068/#cpforge=0123456789abcdef0123456789abcdef:27121'), { token: '0123456789abcdef0123456789abcdef', port: 27121 });
     assert.strictEqual(content.parseMarker('https://codeforces.com/contest/71/submit#cpforge=0123456789abcdef0123456789abcdef%3A28000').port, 28000);
     assert.strictEqual(content.parseMarker('https://codeforces.com/contest/71/submit'), null);
+    assert.deepStrictEqual(content.parseImportMarker(`https://codeforces.com/contest/4/problem/A?locale=en#cpforge-import=0123456789abcdef0123456789abcdef:27121`), { token: '0123456789abcdef0123456789abcdef', port: 27121 });
+    assert.strictEqual(content.parseImportMarker('https://codeforces.com/contest/71/submit#cpforge=0123456789abcdef0123456789abcdef:27121'), null);
     const opts = (names) => names.map((text, i) => ({ text, value: String(i + 1) }));
     const cf = opts(['GNU GCC C11 5.1.0', 'GNU G++17 7.3.0', 'GNU G++20 13.2 (64 bit, winlibs)', 'GNU G++23 14.2 (64 bit, msys2)', 'Python 3.8.10', 'PyPy 3.10 (7.3.15, 64bit)', 'Java 21 64bit', 'JavaScript V8 4.8.0']);
     assert.strictEqual(content.pickOption(cf, content.LANGS.codeforces.cpp).text, 'GNU G++23 14.2 (64 bit, msys2)');
@@ -935,6 +951,32 @@ async function runJudge(cr, input, expected, extra = {}) {
   };
   const TOKEN = '0123456789abcdef0123456789abcdef';
   const sub = { site: 'codeforces', problem: { contest: '71', index: 'A' }, code: 'int main(){return 0;}\n', language: 'cpp', fileName: 'A.cpp' };
+  await test('browser extension: a problem Import opened is sent back to VS Code', async () => {
+    const statement = '<div class="problem-statement"><div class="title">A. Watermelon</div><div class="input"><pre>8</pre></div></div>';
+    const page = fakePage(`https://codeforces.com/contest/4/problem/A?locale=en#cpforge-import=${TOKEN}:27121`, statement, { import: () => ({ ok: true, name: 'A. Watermelon' }) });
+    await until(() => page.sent.some((m) => m.type === 'import'), 'import sent');
+    const m = page.sent.find((x) => x.type === 'import');
+    assert.strictEqual(m.token, TOKEN);
+    assert.strictEqual(m.port, 27121);
+    assert.ok(m.html.includes('problem-statement') && m.html.includes('A. Watermelon'));
+    assert.ok(!page.dom.window.location.href.includes('cpforge-import'), 'token removed from the address bar');
+    await until(() => /is in VS Code now/.test(page.doc.getElementById('cpforge-banner')?.textContent || ''), 'banner');
+    page.dom.window.close();
+
+    // Behind a browser check the statement appears later: it is sent once it is there.
+    const late = fakePage(`https://codeforces.com/contest/4/problem/B?locale=en#cpforge-import=${TOKEN}:27121`, '<p>Checking your browser…</p>', { import: () => ({ ok: true, name: 'B. Late' }) });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!late.sent.some((x) => x.type === 'import'), 'not sent before the statement is there');
+    late.doc.body.insertAdjacentHTML('beforeend', '<div class="problem-statement"><div class="title">B. Late</div></div>');
+    await until(() => late.sent.some((x) => x.type === 'import'), 'sent after the check');
+    late.dom.window.close();
+
+    // A page without the token is left alone.
+    const plain = fakePage('https://codeforces.com/contest/4/problem/C', statement, {});
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(!plain.sent.some((x) => x.type === 'import'));
+    plain.dom.window.close();
+  });
   await test('browser extension on Codeforces: fills in the form, submits, reports the verdict', async () => {
     const page = fakePage(
       `https://codeforces.com/contest/71/submit#cpforge=${TOKEN}:27121`,
@@ -1052,8 +1094,9 @@ async function runJudge(cr, input, expected, extra = {}) {
     };
     const fetched = [];
     const fakeFetch = async (url, init) => {
-      fetched.push([url, init && init.method]);
-      return { ok: true, json: async () => (url.endsWith('/cpforge/ping') ? { ok: true, version: '0.4.0' } : { code: 'x', site: 'codeforces', problem: { index: 'A' } }) };
+      fetched.push([url, init && init.method, init && init.body]);
+      const body = url.endsWith('/cpforge/ping') ? { ok: true, version: '0.4.0' } : url.endsWith('/cpforge/import') ? { ok: true, name: 'A. Watermelon' } : { code: 'x', site: 'codeforces', problem: { index: 'A' } };
+      return { ok: true, json: async () => body };
     };
     const ctx = { chrome: chromeFake, fetch: fakeFetch, module: { exports: {} }, console };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'browser', 'background.js'), 'utf8'), ctx);
@@ -1070,6 +1113,12 @@ async function runJudge(cr, input, expected, extra = {}) {
     const status = await ask({ type: 'popup-status' }, false);
     assert.deepStrictEqual([status.ok, status.connected, status.version, status.port, status.last.verdict], [true, true, '0.4.0', 27121, 'Accepted']);
     assert.strictEqual((await ask({ type: 'set-port', port: 70000 }, false)).ok, false);
+    // A problem page Import opened goes to VS Code's import route with its token.
+    const imp = await ask({ type: 'import', token: TOKEN, port: 27121, html: '<div class="problem-statement"></div>' }, true);
+    assert.deepStrictEqual([imp.ok, imp.name], [true, 'A. Watermelon']);
+    const [url, method, body] = fetched[fetched.length - 1];
+    assert.deepStrictEqual([url, method, JSON.parse(body).token], ['http://127.0.0.1:27121/cpforge/import', 'POST', TOKEN]);
+    assert.strictEqual((await ask({ type: 'import', token: TOKEN, port: 'x', html: '' }, true)).ok, false);
   });
   await test('browser extension: a missing form and a login redirect are reported, not ignored', async () => {
     const empty = fakePage(`https://codeforces.com/contest/71/submit#cpforge=${TOKEN}:27121`, '<p>Please log in</p>', { fetch: () => ({ ok: true, sub }) });

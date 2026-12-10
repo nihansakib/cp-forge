@@ -1,6 +1,9 @@
 // CP Forge Submit: fills in and sends the submit form, then follows the verdict and reports it to
 // VS Code. Runs on Codeforces, AtCoder and CSES pages.
 //
+// It also brings problems back: when a site shows CP Forge a browser check, Import opens the
+// problem with "#cpforge-import=<token>:<port>" and this script sends the page to VS Code.
+//
 // VS Code opens the submit page with "#cpforge=<token>:<port>". This script fetches the code for
 // that token, fills in the form and clicks Submit. The site then shows its submissions page, where
 // this script (running again on the new page) reads the verdict until judging is over.
@@ -20,6 +23,18 @@
       /* keep as is */
     }
     const m = s.match(/[#&]cpforge=([0-9a-f]{32})(?::(\d{2,5}))?/);
+    return m ? { token: m[1], port: Number(m[2] || 27121) } : null;
+  }
+
+  /** "…#cpforge-import=<32 hex>:<port>" → { token, port }: a problem page Import opened. */
+  function parseImportMarker(href) {
+    let s = href;
+    try {
+      s = decodeURIComponent(href);
+    } catch (e) {
+      /* keep as is */
+    }
+    const m = s.match(/[#&]cpforge-import=([0-9a-f]{32})(?::(\d{2,5}))?/);
     return m ? { token: m[1], port: Number(m[2] || 27121) } : null;
   }
 
@@ -83,7 +98,7 @@
 
   const JUDGING = /running|in queue|queued|testing|compiling|judging|pending|waiting|^wj$|^wr$|^\d+\s*\/\s*\d+$/i;
 
-  const exported = { parseMarker, pickOption, LANGS, CSES_OPTIONS, JUDGING };
+  const exported = { parseMarker, parseImportMarker, pickOption, LANGS, CSES_OPTIONS, JUDGING };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = exported;
     return;
@@ -208,6 +223,8 @@
   const SITES = [
     {
       id: 'codeforces',
+      /** The problem statement, once the page shows it. */
+      statement: () => document.querySelector('.problem-statement'),
       name: 'Codeforces',
       host: /(^|\.)codeforces\.com$/,
       isSubmitPage: () => /\/submit\/?$/.test(location.pathname),
@@ -253,6 +270,8 @@
     },
     {
       id: 'atcoder',
+      /** The problem statement, once the page shows it. */
+      statement: () => document.querySelector('#task-statement'),
       name: 'AtCoder',
       host: /(^|\.)atcoder\.jp$/,
       isSubmitPage: () => /^\/contests\/[^/]+\/submit\/?$/.test(location.pathname),
@@ -308,6 +327,8 @@
     },
     {
       id: 'cses',
+      /** The problem statement, once the page shows it. */
+      statement: () => (/Time limit:/.test((document.body && document.body.textContent) || '') ? document.body : null),
       name: 'CSES',
       host: /(^|\.)cses\.fi$/,
       isSubmitPage: () => /^\/problemset\/submit\/\d+/.test(location.pathname),
@@ -351,7 +372,56 @@
 
   // ------------------------------------------------------------------ flow
 
+  const IMPORT_KEY = 'cpforge-import';
+
+  /**
+   * The import token of this page: from the address (then kept for this tab, in case a browser
+   * check reloads the page) or from earlier in this tab.
+   */
+  function importMarker() {
+    const m = parseImportMarker(location.href);
+    if (m) {
+      sessionStorage.setItem(IMPORT_KEY, JSON.stringify({ ...m, path: location.pathname, at: Date.now() }));
+      history.replaceState(null, '', location.href.split('#')[0]); // keep the token out of sight
+      return m;
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(IMPORT_KEY) || 'null');
+      if (saved && saved.path === location.pathname && Date.now() - saved.at < 15 * 60 * 1000) return saved;
+    } catch (e) {
+      /* nothing saved */
+    }
+    return null;
+  }
+
+  /** Sends this problem page to VS Code, which reads it with the same parser as Import. */
+  async function sendProblem(site, m) {
+    banner('Sending this problem to VS Code…');
+    if (!(await waitFor(site.statement, 20000))) {
+      banner(`The problem did not appear. If ${site.name} shows a check, finish it: the problem is sent as soon as it appears.`, 'error');
+      return;
+    }
+    sessionStorage.removeItem(IMPORT_KEY);
+    // The page as the site sent it (with the formulas' TeX for the complexity hint), else as shown.
+    let html = document.documentElement.outerHTML;
+    try {
+      const r = await fetch(location.href.split('#')[0], { credentials: 'include' });
+      const text = await r.text();
+      if (r.ok && text.length > 1000 && text.includes(site.id === 'cses' ? 'Time limit:' : site.id === 'atcoder' ? 'task-statement' : 'problem-statement')) html = text;
+    } catch (e) {
+      /* keep the page as shown */
+    }
+    const r = await send('import', { token: m.token, port: m.port, html });
+    if (r && r.ok) banner(`"${r.name}" is in VS Code now: check it there and click Create problem.`, 'ok');
+    else banner((r && r.error) || 'Could not reach VS Code.', 'error');
+  }
+
   async function start(site) {
+    const imp = importMarker();
+    if (imp) {
+      await sendProblem(site, imp);
+      return;
+    }
     const marker = parseMarker(location.href);
     if (marker && !site.isSubmitPage()) {
       // The site sent us elsewhere, usually to its login page.

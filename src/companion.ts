@@ -18,8 +18,9 @@ const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i;
 /** Browser extensions; web pages (http/https origins) may not use the /cpforge/ routes. */
 const EXTENSION_ORIGIN = /^(chrome|moz|safari-web)-extension:\/\//;
 
-/** Handles /cpforge/... requests from the CP Forge browser extension (submitting). */
-export type Route = (method: string, path: string, body: unknown) => { status: number; body?: unknown };
+/** Handles /cpforge/... requests from the CP Forge browser extension (submitting, importing). */
+export type RouteReply = { status: number; body?: unknown };
+export type Route = (method: string, path: string, body: unknown) => RouteReply | Promise<RouteReply>;
 
 export class CompanionServer {
   private server?: http.Server;
@@ -121,13 +122,11 @@ export class CompanionServer {
       return;
     }
     const reply = (body: unknown) => {
-      let r: { status: number; body?: unknown };
-      try {
-        r = this.route ? this.route(req.method ?? 'GET', path, body) : { status: 404 };
-      } catch {
-        r = { status: 500 };
-      }
-      res.writeHead(r.status, { 'Content-Type': 'application/json', ...cors }).end(JSON.stringify(r.body ?? {}));
+      const route = this.route;
+      Promise.resolve()
+        .then(() => (route ? route(req.method ?? 'GET', path, body) : { status: 404 }))
+        .catch((): RouteReply => ({ status: 500 }))
+        .then((r) => res.writeHead(r.status, { 'Content-Type': 'application/json', ...cors }).end(JSON.stringify(r.body ?? {})));
     };
     if (req.method !== 'POST') {
       reply(undefined);

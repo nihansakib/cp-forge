@@ -908,6 +908,21 @@ export async function importProblem(siteId: string, query: string, get: Getter =
   return { site: site.id, siteName: site.name, url: page, ...p, complexity: hintFromPages(bodies) };
 }
 
+/**
+ * Reads a problem from a page that the user's own browser loaded: when a site shows CP Forge a
+ * browser check, Import opens the problem in the browser and the CP Forge Submit extension sends
+ * the page back. `url` is the page CP Forge opened (never taken from the browser); the same parser
+ * as Import reads the HTML, and nothing else is downloaded.
+ */
+export async function importFromPage(url: string, html: string): Promise<ImportedProblem> {
+  const want = new URL(url);
+  return importProblem('', url, async (u) => {
+    const got = new URL(u);
+    if (got.host !== want.host || got.pathname !== want.pathname) throw new ImportError('This problem needs more than the page your browser sent.');
+    return { status: 200, headers: {}, body: html };
+  });
+}
+
 /** Every string inside a JSON value (LeetCode's statement comes inside JSON). */
 function jsonStrings(v: unknown, out: string[] = []): string[] {
   if (typeof v === 'string') out.push(v);
