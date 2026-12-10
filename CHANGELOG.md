@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- **Safer panel**: every value from a problem's saved data (test IDs, verdicts, times, sizes, language names) is escaped or read as a number before it is shown, so a crafted `.cpforge` file in a cloned folder cannot add markup to the panel.
+- LeetCode templates are trimmed without a regular expression that slowed down on long runs of spaces.
+- The README opens with a demo, and an [architecture guide](docs/ARCHITECTURE.md) explains how the judge works.
+- Releases are published to Open VSX (VSCodium, Cursor, Windsurf…) and, once set up, to the VS Code Marketplace.
+
 ## 0.5.0: first public release
 
 **Algorithm library**

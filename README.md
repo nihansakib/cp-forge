@@ -73,7 +73,7 @@ Receive problems from your browser, run them against the sample tests, and see e
 
 <img src="docs/images/welcome.png" align="right" width="300" alt="CP Forge's welcome screen in the sidebar">
 
-1. Install CP Forge: download `cp-forge-<version>.vsix` from the [latest release](https://github.com/nihansakib/cp-forge/releases/latest), then in VS Code open the Extensions view, click **⋯** → **Install from VSIX…** (or run `code --install-extension cp-forge-0.5.0.vsix`). It checks this computer by itself: if a C++ compiler (or your default language) is missing, click **Install** and it is installed for you (see [Automatic setup](#automatic-setup)).
+1. Install CP Forge: download `cp-forge-<version>.vsix` from the [latest release](https://github.com/nihansakib/cp-forge/releases/latest), then in VS Code open the Extensions view, click **⋯** → **Install from VSIX…** (or run `code --install-extension cp-forge-<version>.vsix`). It checks this computer by itself: if a C++ compiler (or your default language) is missing, click **Install** and it is installed for you (see [Automatic setup](#automatic-setup)).
 2. Install the [Competitive Companion](https://github.com/jmerle/competitive-companion) browser extension, and open a folder in VS Code.
 3. On a problem page, click the green **+** of Competitive Companion. VS Code asks which language you will solve it in (the last one you picked is first; press Enter for it, Esc to skip the problem). CP Forge then creates an empty `A_Problem_Name.cpp` (or `.py`, …), saves the samples, and opens it. A whole contest sent at once is asked about once.
 4. Write your solution and press **Ctrl+Alt+R** (or **Run All** in the CP Forge sidebar).
