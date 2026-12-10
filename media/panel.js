@@ -203,7 +203,7 @@
 
   function actions() {
     const busy = !!S.busy;
-    const opt = (v, label) => `<option value="${v}" ${S.checker === v ? 'selected' : ''}>${label}</option>`;
+    const opt = (v, label) => `<option value="${v}" ${S.checker === v ? 'selected' : ''}>${esc(label)}</option>`;
     return `<div class="actions">
         ${
           busy
@@ -270,7 +270,7 @@
     const chips = c.problems
       .map(
         (p) =>
-          `<button class="cp v-${p.verdict || 'NONE'}${p.current ? ' current' : ''}" data-act="openProblem" data-file="${esc(p.file)}" title="${esc(p.name)}: ${esc(
+          `<button class="cp v-${esc(p.verdict || 'NONE')}${p.current ? ' current' : ''}" data-act="openProblem" data-file="${esc(p.file)}" title="${esc(p.name)}: ${esc(
             p.verdict ? word[p.verdict] || VERDICT[p.verdict] || p.verdict : 'not run yet',
           )}">${esc(p.label)}</button>`,
       )
@@ -314,7 +314,7 @@
         return note('', `<span class="spinner"></span><span>${esc(s.text || 'Judging…')}${open}</span>`);
       case 'final': {
         const extra = [s.time, s.memory].filter(Boolean).map(esc).join(' · ');
-        return note(s.verdict ? `n-${s.verdict}` : '', `${s.verdict ? pill(s.verdict) : ''}<span>${esc(s.text || '')}${extra ? ` · ${extra}` : ''}${open}</span>`);
+        return note(s.verdict ? `n-${esc(s.verdict)}` : '', `${s.verdict ? pill(s.verdict) : ''}<span>${esc(s.text || '')}${extra ? ` · ${extra}` : ''}${open}</span>`);
       }
       case 'manual':
         return note('n-TLE', `<span>${esc(s.message || '')}</span>`);
@@ -353,7 +353,7 @@
     const segs = tests
       .map((t, i) => {
         const r = S.results[t.id];
-        return `<button class="seg ${r ? r.verdict : 'NONE'}" data-act="jump" data-target="${t.id}" title="Test ${i + 1}: ${r ? VERDICT[r.verdict] : 'not run'}"></button>`;
+        return `<button class="seg ${esc(r ? r.verdict : 'NONE')}" data-act="jump" data-target="${esc(t.id)}" title="Test ${i + 1}: ${esc(r ? VERDICT[r.verdict] || r.verdict : 'not run')}"></button>`;
       })
       .join('');
     let score;
@@ -393,7 +393,7 @@
     const meta = showMeta
       ? `<span class="metric">${fmtTime(r.timeMs)}</span>${r.memKB ? `<span class="metric">${fmtMem(r.memKB)}</span>` : ''}`
       : '';
-    return `<section class="card ${v ? 'v-' + v : ''} ${col ? 'collapsed' : ''}" data-id="${t.id}" id="t-${t.id}">
+    return `<section class="card ${v ? 'v-' + esc(v) : ''} ${col ? 'collapsed' : ''}" data-id="${esc(t.id)}" id="t-${esc(t.id)}">
       <div class="card-head" data-act="toggle">
         <span class="chev">${ICON.chevron}</span>
         <span class="tname">Test ${i + 1}</span>
@@ -416,7 +416,7 @@
     const ph = inter ? (name === 'input' ? 'given to the interactor, e.g. the hidden number' : 'optional') : name === 'input' ? 'stdin' : 'empty: just run';
     return `<div class="fld"><div class="lbl"><span>${label}</span>
         <button class="ib sm" data-act="copyTest" data-field="${name}" title="Copy">${ICON.copy}</button></div>
-      <textarea data-key="${name}-${t.id}" data-field="${name}" spellcheck="false" rows="1" ${t.big ? 'readonly title="Too large to edit here"' : ''}
+      <textarea data-key="${name}-${esc(t.id)}" data-field="${name}" spellcheck="false" rows="1" ${t.big ? 'readonly title="Too large to edit here"' : ''}
         placeholder="${ph}">${esc(t[name])}</textarea></div>`;
   }
 
@@ -451,7 +451,7 @@
 
   function cardBody(t, r) {
     let html = `<div class="card-body"><div class="io">${field('Input', 'input', t)}${field('Expected', 'output', t)}</div>`;
-    if (r && r.message) html += `<div class="note n-${r.verdict}">${esc(r.message)}</div>`;
+    if (r && r.message) html += `<div class="note n-${esc(r.verdict)}">${esc(r.message)}</div>`;
     if (r && r.transcript !== undefined && ['AC', 'WA', 'TLE', 'RE', 'MLE', 'OLE'].includes(r.verdict)) {
       html += `<div class="lbl"><span>Interaction</span><em class="tx-key"><b>→</b>yours <b>←</b>interactor</em>
           <button class="ib sm" data-act="copyOutput" title="Copy what your program printed">${ICON.copy}</button></div>
@@ -553,7 +553,7 @@
     const sites = S.meta.sites || [];
     const site = sites.find((s) => s.id === d.site) || sites[0];
     if (!site) return '';
-    const opt = (s) => `<option value="${s.id}" ${s.id === site.id ? 'selected' : ''}>${esc(s.name)}</option>`;
+    const opt = (s) => `<option value="${esc(s.id)}" ${s.id === site.id ? 'selected' : ''}>${esc(s.name)}</option>`;
     const browser = site.mode === 'browser';
     const n = form.importNote;
     const note = n ? `<div class="note ${n.kind === 'ok' ? 'n-AC' : n.kind === 'err' ? 'n-WA' : ''}">${esc(n.text)}</div>` : '';
@@ -600,7 +600,7 @@
   }
 
   function checkerSelect(value) {
-    const opt = (v, label) => `<option value="${v}" ${value === v ? 'selected' : ''}>${label}</option>`;
+    const opt = (v, label) => `<option value="${v}" ${value === v ? 'selected' : ''}>${esc(label)}</option>`;
     return `<label class="ffield"><span class="fl">Checker</span>
       <select data-form="checker" data-key="f-checker">
         ${opt('token', 'Tokens (like most judges)')}${opt('nocase', 'Tokens, any case (YES = yes)')}${opt('exact', 'Exact lines')}${opt('float', `Float ±${S.epsilon ?? 1e-6}`)}${opt('custom', 'Custom checker (many correct answers)')}

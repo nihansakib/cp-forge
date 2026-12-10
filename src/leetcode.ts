@@ -287,7 +287,7 @@ ${show}
 
 /** LeetCode's Python templates end methods with an empty body: give them "pass". */
 function fillPythonBodies(snippet: string): string {
-  const lines = snippet.replace(/\s+$/, '').split('\n');
+  const lines = snippet.trimEnd().split('\n');
   const out: string[] = [];
   lines.forEach((line, i) => {
     out.push(line);
@@ -428,7 +428,7 @@ export function leetcodeSource(lang: LeetLang, info: LeetCodeInfo, header: { nam
     const nodes = needsList || needsTree;
     const parts = [`// ${header.name}`, header.url ? `// ${header.url}` : '', '#include <bits/stdc++.h>', 'using namespace std;', ''];
     if (nodes) parts.push(`// ---- ${START} (LeetCode defines ListNode and TreeNode itself) ----`, '#ifdef LOCAL', CPP_NODES, '#endif', `// ---- ${END} ----`, '');
-    parts.push(snippet.replace(/\s+$/, ''), '');
+    parts.push(snippet.trimEnd(), '');
     if (main) {
       parts.push(
         `// ---- ${START}: runs the examples (one argument per line, as on LeetCode). Not part of your answer. ----`,

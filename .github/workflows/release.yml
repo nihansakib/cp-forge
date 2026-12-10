@@ -54,4 +54,7 @@ jobs:
         if: steps.stores.outputs.openvsx == 'yes'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx --yes ovsx publish cp-forge-*.vsix
+        run: |
+          # The namespace is created on the first publish; afterwards this just says it exists.
+          npx --yes ovsx create-namespace cpforge || true
+          npx --yes ovsx publish cp-forge-*.vsix
