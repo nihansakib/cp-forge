@@ -108,6 +108,9 @@ body {
   letter-spacing: -0.003em;
   font-feature-settings: 'ss01', 'cv11';
 }
+/* The footer sits after the content (never over it), and at the bottom when the content is short. */
+#app { display: flex; flex-direction: column; min-height: 100vh; }
+#app > .footer { margin-top: auto; }
 .wrap { padding: 14px 12px 4px; }
 a { color: var(--accent); text-decoration: none; cursor: pointer; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -455,12 +458,9 @@ pre.out .none { color: var(--fg-4); font-family: var(--ui); font-size: 11.5px; f
 
 /* ---------------------------------------------------------------- footer */
 .footer {
-  position: sticky; bottom: 0; z-index: 2;
   display: flex; align-items: center; gap: 7px;
   margin-top: 8px; padding: 8px 12px;
   border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   color: var(--fg-3); font-size: 11.5px;
 }
 .footer a { color: var(--fg-2); font-weight: 500; }
@@ -602,7 +602,7 @@ input.text:hover { border-color: var(--line-2); }
 .ftest-grid textarea { background: color-mix(in srgb, var(--bg) 60%, var(--inset)); }
 .fgroup > .btn.wide { margin-top: 0; }
 
-.form-actions { position: sticky; bottom: 38px; z-index: 1; display: flex; gap: 6px; padding: 10px 0 2px; background: linear-gradient(to bottom, transparent, var(--bg) 35%); }
+.form-actions { position: sticky; bottom: 0; z-index: 1; display: flex; gap: 6px; padding: 10px 0 2px; background: linear-gradient(to bottom, transparent, var(--bg) 35%); }
 .form-actions .btn { height: 34px; }
 .form-actions .btn.primary { justify-content: center; }
 .path-preview { display: flex; align-items: center; gap: 6px; justify-content: center; margin: 4px 0 6px; }
