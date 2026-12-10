@@ -72,8 +72,16 @@
     book: svg('<path d="M8 4.2C6.6 3.2 4.6 3 2.5 3.3v9c2.1-.3 4.1-.1 5.5.9 1.4-1 3.4-1.2 5.5-.9v-9C11.4 3 9.4 3.2 8 4.2zM8 4.2v9"/>'),
   };
 
-  const fmtTime = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`);
-  const fmtMem = (kb) => (kb == null ? '' : kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`);
+  const fmtTime = (v) => {
+    if (v == null) return '';
+    const ms = Number(v);
+    return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
+  };
+  const fmtMem = (v) => {
+    if (v == null) return '';
+    const kb = Number(v);
+    return kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`;
+  };
   const pill = (v) =>
     `<span class="pill ${esc(v)}" title="${esc(VERDICT[v] || v)}">${v === 'RUNNING' ? '<span class="spinner"></span>' : '<i></i>'}${esc(SHORT[v] || v)}</span>`;
 
@@ -275,7 +283,7 @@
           )}">${esc(p.label)}</button>`,
       )
       .join('');
-    const timer = c.started ? `<span class="contest-time" data-since="${c.started}" title="Since the first problem of this contest arrived">${elapsed(c.started)}</span>` : '';
+    const timer = c.started ? `<span class="contest-time" data-since="${Number(c.started)}" title="Since the first problem of this contest arrived">${elapsed(Number(c.started))}</span>` : '';
     return `<nav class="contest"><div class="contest-head"><span class="contest-name" title="${esc(c.group)}">${esc(c.group)}</span>${timer}</div><div class="contest-probs">${chips}</div></nav>`;
   }
 
@@ -479,7 +487,7 @@
     const sv = S.server;
     return `<footer class="footer">${
       sv.listening
-        ? `<span class="led on"></span><span>Companion</span><span class="port">:${sv.port}</span>`
+        ? `<span class="led on"></span><span>Companion</span><span class="port">:${Number(sv.port)}</span>`
         : `<span class="led off"></span><span class="ferr">${esc(sv.error || 'Not listening')}</span><a href="#" data-act="serverHelp">Fix</a>`
     }<span class="grow"></span><a href="#" data-act="doctor" title="Check compilers and setup">Doctor</a>
       <div class="credit">Created by <a href="#" data-act="openAuthor" title="nihansakib.com">Nihan Sakib</a></div></footer>`;
@@ -615,7 +623,7 @@
     let langSelect = '';
     let testsGroup = '';
     if (create) {
-      const langOpts = m.languages.map((l) => `<option value="${l.id}" ${l.id === d.language ? 'selected' : ''}>${esc(l.name)}  (${l.ext})</option>`).join('');
+      const langOpts = m.languages.map((l) => `<option value="${esc(l.id)}" ${l.id === d.language ? 'selected' : ''}>${esc(l.name)}  (${esc(l.ext)})</option>`).join('');
       langSelect = `<label class="ffield"><span class="fl">Language</span><select data-form="language" data-key="f-language">${langOpts}</select></label>`;
       const tests = d.tests
         .map(
