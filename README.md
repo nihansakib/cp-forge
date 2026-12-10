@@ -90,7 +90,7 @@ At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*)
 
 | Site | Example ID | |
 |---|---|---|
-| Codeforces (contests, gym, groups) | `4A`, `1900/B` | Imported. Codeforces sometimes asks for a browser check; then the problem opens in your browser instead |
+| Codeforces (contests, gym, groups) | `4A`, `1900/B` | Imported. Codeforces sometimes asks for a browser check: CP Forge asks again a moment later, and only if the check is still there does the problem open in your browser |
 | AtCoder | `abc300_a`, `abc300 a` | Imported |
 | CodeChef | `FLOW001`, `START100A/ABC` | Imported (CodeChef does not publish a memory limit) |
 | CSES | `1068` | Imported |

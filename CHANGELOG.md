@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fewer trips to the browser on Codeforces**: its browser check comes and goes, so Import asks again twice, a few seconds apart, before it opens the problem in the browser. The check itself is never answered or worked around.
+- A Codeforces link with no problem behind it (a gym or contest that does not exist) now says so, instead of creating an empty problem named after another contest.
+
 ## 0.5.1
 
 - **Safer panel**: every value from a problem's saved data (test IDs, verdicts, times, sizes, language names) is escaped or read as a number before it is shown, so a crafted `.cpforge` file in a cloned folder cannot add markup to the panel.

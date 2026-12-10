@@ -17,6 +17,7 @@ const { CompanionServer } = require(path.join(out, 'companion'));
 const storage = require(path.join(out, 'storage'));
 const { sanitizeName } = storage;
 const sites = require(path.join(out, 'sites'));
+sites.blockedRetryDelaysMs.splice(0, Infinity, 0, 0); // ask again at once in tests
 const zlib = require('zlib');
 const vm = require('vm');
 
@@ -336,6 +337,17 @@ async function runJudge(cr, input, expected, extra = {}) {
     const cc = await sites.importProblem('codechef', 'start100a/abc', fakeGet({ 'https://www.codechef.com/api/contests/START100A/problems/ABC': { body: JSON.stringify({ status: 'success', problem_name: 'Abc' }) } }));
     assert.strictEqual(cc.url, 'https://www.codechef.com/START100A/problems/ABC');
     assert.strictEqual(cc.group, 'CodeChef START100A');
+  });
+  await test('a browser check that goes away is asked again, quietly', async () => {
+    const page = '<div class="problem-statement"><div class="title">A. Watermelon</div></div>';
+    let calls = 0;
+    const flaky = async () => (++calls < 3 ? { status: 403, headers: {}, body: '<title>Just a moment...</title>' } : { status: 200, headers: {}, body: page });
+    const p = await sites.importProblem('codeforces', '4A', flaky);
+    assert.strictEqual(p.name, 'A. Watermelon');
+    assert.strictEqual(calls, 3);
+    calls = -10; // blocked on every try: three requests, then the browser
+    await assert.rejects(sites.importProblem('codeforces', '4A', flaky), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked');
+    assert.strictEqual(calls, -7);
   });
   await test('blocked and browser-only sites ask to open the browser', async () => {
     const blocked = fakeGet({ 'https://codeforces.com/': { status: 403, body: '<title>Just a moment...</title>' } });

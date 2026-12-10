@@ -170,8 +170,20 @@ function isBlocked(r: HttpResponse): boolean {
   return r.status === 403 || /just a moment|cf-chl|challenge-platform|attention required/i.test(r.body);
 }
 
+/**
+ * Waits before asking again when a site answers with a browser check. Codeforces shows its check
+ * only now and then, so a plain request a moment later often gets the page. The check itself is
+ * never answered or worked around: after these tries the problem opens in the browser.
+ */
+export const blockedRetryDelaysMs = [1500, 3500];
+
 async function fetchText(get: Getter, site: SiteInfo, url: string): Promise<string> {
-  const r = await get(url);
+  let r = await get(url);
+  for (const ms of blockedRetryDelaysMs) {
+    if (!isBlocked(r)) break;
+    await new Promise((done) => setTimeout(done, ms));
+    r = await get(url);
+  }
   if (isBlocked(r)) throw new BrowserNeeded(site, url, 'blocked');
   if (r.status === 404) throw new ImportError(`${site.name} has no such problem (404). Check the link or ID.`);
   if (r.status === 429) throw new ImportError(`${site.name} says too many requests. Wait a minute and try again.`);
