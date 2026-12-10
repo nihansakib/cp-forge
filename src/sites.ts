@@ -59,7 +59,10 @@ export interface RequestInit {
   body?: string;
   headers?: Record<string, string>;
 }
-export type Getter = (url: string, init?: RequestInit) => Promise<HttpResponse>;
+export type Getter = ((url: string, init?: RequestInit) => Promise<HttpResponse>) & {
+  /** Give up on the first browser check instead of asking again (a browser is ready to take over). */
+  once?: boolean;
+};
 
 export class ImportError extends Error {}
 
@@ -179,7 +182,7 @@ export const blockedRetryDelaysMs = [1500, 3500];
 
 async function fetchText(get: Getter, site: SiteInfo, url: string): Promise<string> {
   let r = await get(url);
-  for (const ms of blockedRetryDelaysMs) {
+  for (const ms of get.once ? [] : blockedRetryDelaysMs) {
     if (!isBlocked(r)) break;
     await new Promise((done) => setTimeout(done, ms));
     r = await get(url);
@@ -880,7 +883,12 @@ export function submitTarget(url: string): SubmitTarget | undefined {
  * Reads a problem from `siteId` by link or ID. A link on another known site wins over `siteId`.
  * Throws ImportError (show the message) or BrowserNeeded (open `url` in the browser).
  */
-export async function importProblem(siteId: string, query: string, get: Getter = (u, init) => httpRequest(u, init)): Promise<ImportedProblem> {
+export async function importProblem(
+  siteId: string,
+  query: string,
+  get: Getter = (u, init) => httpRequest(u, init),
+  opts: { retryBlocked?: boolean } = {},
+): Promise<ImportedProblem> {
   const q = query.trim();
   if (!q) throw new ImportError('Paste a problem link or type its ID.');
   const u = asUrl(q);
@@ -903,6 +911,7 @@ export async function importProblem(siteId: string, query: string, get: Getter =
     if (r.status < 400) bodies.push(r.body);
     return r;
   };
+  reading.once = opts.retryBlocked === false;
   const p = await site.load(page, reading);
   if (!p.name) throw new ImportError(`Could not read the problem from ${site.name}. Its page may have changed; try Competitive Companion instead.`);
   return { site: site.id, siteName: site.name, url: page, ...p, complexity: hintFromPages(bodies) };

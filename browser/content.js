@@ -412,8 +412,12 @@
       /* keep the page as shown */
     }
     const r = await send('import', { token: m.token, port: m.port, html });
-    if (r && r.ok) banner(`"${r.name}" is in VS Code now.`, 'ok');
-    else banner((r && r.error) || 'Could not reach VS Code.', 'error');
+    if (r && r.ok) {
+      banner(`"${r.name}" is in VS Code now.`, 'ok');
+      // This tab was opened only to get the problem: close it and leave the user in VS Code.
+      await sleep(1200);
+      await send('closeTab');
+    } else banner((r && r.error) || 'Could not reach VS Code.', 'error');
   }
 
   async function start(site) {

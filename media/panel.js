@@ -109,10 +109,11 @@
     } else if (m.type === 'importResult' && (form || m.open)) {
       // A problem that came back from the browser opens the form if it was closed.
       if (m.open && (!form || form.mode !== 'create')) openForm('create');
-      form.importing = false;
+      // `pending`: the browser is fetching it, so the Import button keeps spinning.
+      form.importing = !!m.pending;
       if (m.site) form.data.site = lastSite = m.site;
       if (m.ok && m.patch) Object.assign(form.data, m.patch);
-      form.importNote = { kind: m.ok ? 'ok' : m.opened ? 'info' : 'err', text: m.message };
+      form.importNote = { kind: m.ok ? 'ok' : m.opened || m.pending ? 'info' : 'err', text: m.message };
       // An imported problem is created right away (in the language chosen in the form) and opens.
       const create = m.ok && m.patch && form.mode === 'create' && !form.busy && String(form.data.name || '').trim();
       if (create) {

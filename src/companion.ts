@@ -1,4 +1,6 @@
+import * as crypto from 'crypto';
 import * as http from 'http';
+import type { Duplex } from 'stream';
 
 /** Payload sent by the Competitive Companion browser extension. */
 export interface CompanionProblem {
@@ -17,6 +19,10 @@ const LOOPBACK = /^(::1|127\.|::ffff:127\.)/;
 const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i;
 /** Browser extensions; web pages (http/https origins) may not use the /cpforge/ routes. */
 const EXTENSION_ORIGIN = /^(chrome|moz|safari-web)-extension:\/\//;
+/** RFC 6455: the server proves it speaks WebSocket by hashing the client's key with this. */
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+/** Messages from the browser are tiny (hello, keep-alive); anything larger is refused. */
+const WS_MAX = 64 * 1024;
 
 /** Handles /cpforge/... requests from the CP Forge browser extension (submitting, importing). */
 export type RouteReply = { status: number; body?: unknown };
@@ -35,6 +41,20 @@ export class CompanionServer {
   ) {}
 
   private extra?: http.Server;
+  /** CP Forge Submit keeps a WebSocket open while the browser runs, so VS Code can ask it for pages. */
+  private readonly peers = new Set<Duplex>();
+
+  /** How many browsers (CP Forge Submit) are connected right now. */
+  get browsers(): number {
+    return this.peers.size;
+  }
+
+  /** Sends a message to every connected CP Forge Submit; returns how many got it. */
+  tell(msg: unknown): number {
+    const frame = wsFrame(0x1, Buffer.from(JSON.stringify(msg)));
+    for (const s of this.peers) s.write(frame);
+    return this.peers.size;
+  }
 
   /**
    * Listens on the loopback addresses only (127.0.0.1, and ::1 when the machine has IPv6), so the
@@ -45,7 +65,9 @@ export class CompanionServer {
     this.port = port;
     this.error = undefined;
     const handler = (req: http.IncomingMessage, res: http.ServerResponse) => this.handle(req, res);
+    const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => this.upgrade(req, socket, head);
     const srv = http.createServer(handler);
+    srv.on('upgrade', upgrade);
     srv.on('error', (e: NodeJS.ErrnoException) => {
       this.listening = false;
       this.error = e.code === 'EADDRINUSE' ? `Port ${port} is busy (cph or another tool is using it)` : `Listener error: ${e.message}`;
@@ -58,12 +80,15 @@ export class CompanionServer {
     this.server = srv;
     // "localhost" may resolve to ::1 first; listen there too when possible (failures are fine).
     const v6 = http.createServer(handler);
+    v6.on('upgrade', upgrade);
     v6.on('error', () => v6.close());
     v6.listen({ port, host: '::1', ipv6Only: true });
     this.extra = v6;
   }
 
   stop(): void {
+    for (const s of this.peers) s.destroy();
+    this.peers.clear();
     this.server?.close();
     this.extra?.close();
     this.server = undefined;
@@ -107,6 +132,56 @@ export class CompanionServer {
         /* not a problem payload */
       }
     });
+  }
+
+  /**
+   * /cpforge/ws: the live link to CP Forge Submit. Same rules as the other routes (this machine,
+   * a local Host, a browser extension's Origin); web pages cannot open it, since a WebSocket
+   * always carries the page's own Origin.
+   */
+  private upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+    const path = (req.url ?? '/').split('?')[0];
+    const key = req.headers['sec-websocket-key'];
+    if (
+      path !== '/cpforge/ws' ||
+      !LOOPBACK.test(req.socket.remoteAddress ?? '') ||
+      !LOCAL_HOST.test(String(req.headers.host ?? '')) ||
+      !EXTENSION_ORIGIN.test(String(req.headers.origin ?? '')) ||
+      String(req.headers.upgrade ?? '').toLowerCase() !== 'websocket' ||
+      typeof key !== 'string'
+    ) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
+    const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    this.peers.add(socket);
+    const gone = () => this.peers.delete(socket);
+    socket.on('close', gone);
+    socket.on('error', gone);
+    let buf: Buffer = head;
+    const read = (chunk: Buffer) => {
+      buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
+      for (;;) {
+        const f = readFrame(buf);
+        if (f === undefined) return; // wait for the rest
+        if (f === null) {
+          gone();
+          socket.destroy();
+          return;
+        }
+        buf = buf.subarray(f.size);
+        if (f.op === 0x8) {
+          gone();
+          socket.end(wsFrame(0x8, Buffer.alloc(0)));
+          return;
+        }
+        if (f.op === 0x9) socket.write(wsFrame(0xa, f.data));
+        // Text frames are the extension's hello and keep-alive: nothing to answer.
+      }
+    };
+    socket.on('data', read);
+    if (head.length) read(Buffer.alloc(0));
   }
 
   private handleRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string): void {
@@ -172,6 +247,45 @@ export function cleanProblem(raw: unknown): CompanionProblem | undefined {
     tests,
     ...(batchId && batchSize ? { batch: { id: batchId, size: batchSize } } : {}),
   };
+}
+
+/**
+ * One WebSocket frame from a browser: undefined while bytes are missing, null when it is not
+ * acceptable (unmasked, fragmented or too large; browsers send none of those here).
+ */
+export function readFrame(b: Buffer): { op: number; data: Buffer; size: number } | null | undefined {
+  if (b.length < 2) return undefined;
+  const fin = b[0] & 0x80;
+  const op = b[0] & 0x0f;
+  if (!fin || !(b[1] & 0x80)) return null;
+  let len = b[1] & 0x7f;
+  let at = 2;
+  if (len === 126) {
+    if (b.length < 4) return undefined;
+    len = b.readUInt16BE(2);
+    at = 4;
+  } else if (len === 127) return null;
+  if (len > WS_MAX) return null;
+  if (b.length < at + 4 + len) return undefined;
+  const mask = b.subarray(at, at + 4);
+  const data = Buffer.alloc(len);
+  for (let i = 0; i < len; i++) data[i] = b[at + 4 + i] ^ mask[i & 3];
+  return { op, data, size: at + 4 + len };
+}
+
+/** A WebSocket frame from the server (servers never mask). */
+export function wsFrame(op: number, data: Buffer): Buffer {
+  const n = data.length;
+  let head: Buffer;
+  if (n < 126) head = Buffer.from([0x80 | op, n]);
+  else if (n < 65536) head = Buffer.from([0x80 | op, 126, n >> 8, n & 255]);
+  else {
+    head = Buffer.alloc(10);
+    head[0] = 0x80 | op;
+    head[1] = 127;
+    head.writeBigUInt64BE(BigInt(n), 2);
+  }
+  return Buffer.concat([head, data]);
 }
 
 function readBody(req: http.IncomingMessage, done: (text: string) => void): void {

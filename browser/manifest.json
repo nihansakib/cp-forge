@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CP Forge Submit",
   "version": "0.5.2",
-  "description": "Submits from CP Forge in VS Code and brings the verdict back; sends problems to VS Code when a judge asks for a browser check.",
+  "description": "Submits from CP Forge in VS Code and brings the verdict back; gets problems for Import when a judge asks for a browser check.",
   "author": "Nihan Sakib",
   "homepage_url": "https://nihansakib.com",
   "icons": {
@@ -21,7 +21,8 @@
   },
   "permissions": [
     "storage",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",

@@ -1,8 +1,10 @@
 // Smoke tests for the parts of CP Forge that don't need VS Code.
 // Run with: npm test
 const assert = require('assert');
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 
@@ -20,6 +22,7 @@ const sites = require(path.join(out, 'sites'));
 sites.blockedRetryDelaysMs.splice(0, Infinity, 0, 0); // ask again at once in tests
 const zlib = require('zlib');
 const vm = require('vm');
+const TOKEN_HEX = '0123456789abcdef0123456789abcdef';
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cpforge-test-'));
 const storageDir = path.join(work, 'storage');
@@ -348,6 +351,9 @@ async function runJudge(cr, input, expected, extra = {}) {
     calls = -10; // blocked on every try: three requests, then the browser
     await assert.rejects(sites.importProblem('codeforces', '4A', flaky), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked');
     assert.strictEqual(calls, -7);
+    calls = -10; // with CP Forge Submit connected the browser takes over after one request
+    await assert.rejects(sites.importProblem('codeforces', '4A', flaky, { retryBlocked: false }), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked');
+    assert.strictEqual(calls, -9);
   });
   await test('a page sent back by the browser is read like an import', async () => {
     const html = `<table><tr><th class="left"><a href="/contest/4">Codeforces Beta Round 4 (Div. 2 Only)</a></th></tr></table>
@@ -422,6 +428,99 @@ async function runJudge(cr, input, expected, extra = {}) {
       assert.strictEqual(await req('POST', '/', { Origin: 'moz-extension://abcdef', Host: 'localhost:27196' }, problem('Firefox')), 200);
       await until(() => got.length === 2, 'problems', 3000);
       assert.deepStrictEqual(got, ['Competitive Companion', 'Firefox']);
+    } finally {
+      srv.stop();
+    }
+  });
+  await test('the live link to CP Forge Submit: extensions only, pings answered, messages delivered', async () => {
+    const { readFrame, wsFrame } = require(path.join(out, 'companion'));
+    const until = async (fn, what, ms = 3000) => {
+      for (const t0 = Date.now(); !fn(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() - t0 > ms) throw new Error('timed out: ' + what);
+    };
+    const srv = new CompanionServer(() => {}, () => {});
+    srv.start(27197);
+    await until(() => srv.listening || srv.error, 'listening', 5000);
+    /** A raw WebSocket client: the handshake, masked frames out, server frames in. */
+    const open = (headers, p = '/cpforge/ws') =>
+      new Promise((resolve, reject) => {
+        const key = crypto.randomBytes(16).toString('base64');
+        const sock = net.connect(27197, '127.0.0.1');
+        const c = { sock, key, head: '', frames: [], closed: false, buf: Buffer.alloc(0) };
+        sock.on('data', (chunk) => {
+          c.buf = Buffer.concat([c.buf, chunk]);
+          if (!c.head) {
+            const end = c.buf.indexOf('\r\n\r\n');
+            if (end < 0) return;
+            c.head = c.buf.subarray(0, end).toString();
+            c.buf = c.buf.subarray(end + 4);
+            resolve(c);
+          }
+          while (c.buf.length >= 2 && c.buf.length >= 2 + (c.buf[1] & 127)) {
+            const n = c.buf[1] & 127;
+            c.frames.push({ op: c.buf[0] & 15, text: c.buf.subarray(2, 2 + n).toString() });
+            c.buf = c.buf.subarray(2 + n);
+          }
+        });
+        sock.on('close', () => {
+          c.closed = true;
+          resolve(c);
+        });
+        sock.on('error', reject);
+        const host = headers.some((h) => /^Host:/i.test(h)) ? [] : ['Host: 127.0.0.1:27197'];
+        sock.write([`GET ${p} HTTP/1.1`, ...host, 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Key: ${key}`, 'Sec-WebSocket-Version: 13', ...headers, '', ''].join('\r\n'));
+      });
+    const frame = (op, text, masked = true) => {
+      const data = Buffer.from(text);
+      const mask = crypto.randomBytes(4);
+      const f = Buffer.alloc((masked ? 6 : 2) + data.length);
+      f[0] = 0x80 | op;
+      f[1] = (masked ? 0x80 : 0) | data.length;
+      if (masked) mask.copy(f, 2);
+      for (let i = 0; i < data.length; i++) f[(masked ? 6 : 2) + i] = masked ? data[i] ^ mask[i & 3] : data[i];
+      return f;
+    };
+    try {
+      // Web pages (their own Origin), no Origin, another path and another Host are refused.
+      for (const [headers, p] of [[['Origin: https://evil.example']], [[]], [['Origin: chrome-extension://abc'], '/cpforge/other']]) {
+        const c = await open(headers, p);
+        assert.match(c.head, /^HTTP\/1\.1 403/, `${headers} ${p}`);
+        c.sock.destroy();
+      }
+      const rebind = await open(['Origin: chrome-extension://abc', 'Host: evil.example:27197']);
+      assert.match(rebind.head, /^HTTP\/1\.1 403/);
+      rebind.sock.destroy();
+      assert.strictEqual(srv.browsers, 0);
+      const c = await open(['Origin: chrome-extension://abcdef']);
+      assert.match(c.head, /^HTTP\/1\.1 101/);
+      const accept = crypto.createHash('sha1').update(c.key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+      assert.ok(c.head.includes(`Sec-WebSocket-Accept: ${accept}`), 'accept key');
+      await until(() => srv.browsers === 1, 'connected');
+      c.sock.write(frame(0x1, '{"type":"hello","version":"0.5.2"}'));
+      c.sock.write(frame(0x9, 'beat'));
+      await until(() => c.frames.length === 1, 'pong');
+      assert.deepStrictEqual(c.frames[0], { op: 0xa, text: 'beat' });
+      assert.strictEqual(srv.tell({ type: 'import', token: TOKEN_HEX, url: 'https://codeforces.com/gym/422752/problem/A' }), 1);
+      await until(() => c.frames.length === 2, 'job');
+      assert.strictEqual(c.frames[1].op, 0x1);
+      assert.deepStrictEqual(JSON.parse(c.frames[1].text), { type: 'import', token: TOKEN_HEX, url: 'https://codeforces.com/gym/422752/problem/A' });
+      // Closing is answered and the browser is gone.
+      c.sock.write(frame(0x8, ''));
+      await until(() => c.closed && srv.browsers === 0, 'closed');
+      assert.strictEqual(c.frames[2].op, 0x8);
+      // An unmasked frame (not from a browser) ends the connection.
+      const bad = await open(['Origin: moz-extension://abcdef']);
+      await until(() => srv.browsers === 1, 'second connected');
+      bad.sock.write(frame(0x1, 'hi', false));
+      await until(() => bad.closed && srv.browsers === 0, 'dropped');
+      assert.strictEqual(srv.tell({ type: 'import' }), 0);
+      // Frames split across reads, and the limits.
+      const whole = frame(0x1, 'split');
+      assert.strictEqual(readFrame(whole.subarray(0, 4)), undefined);
+      assert.deepStrictEqual([readFrame(whole).op, readFrame(whole).data.toString(), readFrame(whole).size], [1, 'split', whole.length]);
+      assert.strictEqual(readFrame(Buffer.from([0x81, 0xff, 0, 0, 0, 0, 0, 0, 0, 1])), null);
+      assert.strictEqual(readFrame(Buffer.from([0x01, 0x80, 0, 0, 0, 0])), null, 'fragments are refused');
+      assert.deepStrictEqual([...wsFrame(1, Buffer.alloc(200)).subarray(0, 4)], [0x81, 126, 0, 200]);
+      assert.strictEqual(wsFrame(1, Buffer.alloc(70000)).length, 70010);
     } finally {
       srv.stop();
     }
@@ -971,6 +1070,15 @@ async function runJudge(cr, input, expected, extra = {}) {
     msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true }, meta, formRequest: { mode: 'create', nonce: 2 } } });
     msg({ type: 'importResult', ok: false, message: 'Codeforces shows no problem at this link.' });
     assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
+    // While the browser fetches it, Import keeps spinning; then the problem is created.
+    msg({ type: 'importResult', ok: false, pending: true, site: 'codeforces', message: 'Codeforces asked for a browser check: getting the problem through your browser…' });
+    const button = () => dom.window.document.querySelector('[data-act="formImport"]');
+    assert.ok(button().disabled && button().querySelector('.spinner'), 'spinner while the browser fetches');
+    assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
+    msg({ type: 'importResult', ok: true, open: true, site: 'codeforces', message: 'Imported from Codeforces through your browser: 1 sample.', patch: { ...patch, name: 'A. Binur' } });
+    assert.ok(!button().disabled, 'Import works again');
+    const made = posted.filter((m) => m.type === 'createProblem');
+    assert.deepStrictEqual([made.length, made[1].form.name], [2, 'A. Binur']);
     dom.window.close();
   });
   await test('browser extension: a problem Import opened is sent back to VS Code', async () => {
@@ -983,7 +1091,15 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.ok(m.html.includes('problem-statement') && m.html.includes('A. Watermelon'));
     assert.ok(!page.dom.window.location.href.includes('cpforge-import'), 'token removed from the address bar');
     await until(() => /is in VS Code now/.test(page.doc.getElementById('cpforge-banner')?.textContent || ''), 'banner');
+    await until(() => page.sent.some((x) => x.type === 'closeTab'), 'tab closed once VS Code has it', 4000);
     page.dom.window.close();
+
+    // When VS Code could not read it, the tab stays open with the reason.
+    const refused = fakePage(`https://codeforces.com/contest/4/problem/D?locale=en#cpforge-import=${TOKEN}:27121`, statement, { import: () => ({ ok: false, error: 'This import has expired.' }) });
+    await until(() => /expired/.test(refused.doc.getElementById('cpforge-banner')?.textContent || ''), 'error banner');
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.ok(!refused.sent.some((x) => x.type === 'closeTab'));
+    refused.dom.window.close();
 
     // Behind a browser check the statement appears later: it is sent once it is there.
     const late = fakePage(`https://codeforces.com/contest/4/problem/B?locale=en#cpforge-import=${TOKEN}:27121`, '<p>Checking your browser…</p>', { import: () => ({ ok: true, name: 'B. Late' }) });
@@ -1098,36 +1214,75 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(submitted, sub.code);
     page.dom.window.close();
   });
-  await test('browser extension: toolbar badge per verdict, popup checks VS Code', async () => {
+  /** Loads background.js with a fake chrome object, fetch and WebSocket. */
+  const loadBackground = (answer) => {
     const store = { local: {}, session: {} };
     const area = (name) => ({
       get: async (keys) => Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((k) => k in store[name]).map((k) => [k, store[name][k]])),
       set: async (o) => Object.assign(store[name], o),
       remove: async (k) => delete store[name][k],
     });
-    let listener;
-    const badges = [];
+    const bg = { listener: null, badges: [], fetched: [], sockets: [], alarms: [], tabs: [], removed: [], focused: [], alarm: null };
     const chromeFake = {
       storage: { local: area('local'), session: area('session') },
-      runtime: { onMessage: { addListener: (f) => (listener = f) } },
-      tabs: { onRemoved: { addListener() {} } },
-      action: { setBadgeText: async (o) => badges.push(o.text), setBadgeBackgroundColor: async () => {} },
+      runtime: {
+        onMessage: { addListener: (f) => (bg.listener = f) },
+        onStartup: { addListener() {} },
+        onInstalled: { addListener() {} },
+        getManifest: () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'browser', 'manifest.json'), 'utf8')),
+      },
+      tabs: {
+        onRemoved: { addListener() {} },
+        create: async (o) => (bg.tabs.push(o), { id: 9, windowId: 3 }),
+        remove: async (id) => bg.removed.push(id),
+      },
+      windows: { update: async (id, o) => bg.focused.push([id, o.focused]) },
+      alarms: { get: async () => undefined, create: (name, o) => bg.alarms.push([name, o.periodInMinutes]), onAlarm: { addListener: (f) => (bg.alarm = f) } },
+      action: { setBadgeText: async (o) => bg.badges.push(o.text), setBadgeBackgroundColor: async () => {} },
       scripting: { executeScript: async () => [{ result: 1 }] },
     };
-    const fetched = [];
+    class FakeSocket {
+      constructor(url) {
+        this.url = url;
+        this.sent = [];
+        this.readyState = 0;
+        bg.sockets.push(this);
+        setTimeout(() => {
+          this.readyState = 1;
+          if (this.onopen) this.onopen();
+        }, 0);
+      }
+      send(d) {
+        this.sent.push(d);
+      }
+      close() {
+        this.readyState = 3;
+        if (this.onclose) this.onclose();
+      }
+    }
     const fakeFetch = async (url, init) => {
-      fetched.push([url, init && init.method, init && init.body]);
-      const body = url.endsWith('/cpforge/ping') ? { ok: true, version: '0.4.0' } : url.endsWith('/cpforge/import') ? { ok: true, name: 'A. Watermelon' } : { code: 'x', site: 'codeforces', problem: { index: 'A' } };
-      return { ok: true, json: async () => body };
+      bg.fetched.push([url, init && init.method, init && init.body, init && init.credentials]);
+      const a = answer(url, init);
+      return { ok: a.ok !== false, status: a.status || 200, json: async () => a.body || {}, text: async () => a.text || '' };
     };
-    const ctx = { chrome: chromeFake, fetch: fakeFetch, module: { exports: {} }, console };
+    const ctx = { chrome: chromeFake, fetch: fakeFetch, WebSocket: FakeSocket, URL, setInterval: () => 0, clearInterval() {}, module: { exports: {} }, console };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'browser', 'background.js'), 'utf8'), ctx);
+    bg.ctx = ctx;
+    bg.ask = (msg, tab) => new Promise((resolve) => bg.listener(msg, tab ? { tab: { id: 7 } } : {}, resolve));
+    return bg;
+  };
+  await test('browser extension: toolbar badge per verdict, popup checks VS Code', async () => {
+    const bg = loadBackground((url) => ({
+      body: url.endsWith('/cpforge/ping') ? { ok: true, version: '0.4.0' } : url.endsWith('/cpforge/import') ? { ok: true, name: 'A. Watermelon' } : { code: 'x', site: 'codeforces', problem: { index: 'A' } },
+    }));
+    const { ctx, badges } = bg;
+    const fetched = bg.fetched;
     const bf = ctx.module.exports.badgeFor;
     assert.deepStrictEqual(bf({ status: 'final', verdict: 'Accepted' })[0], 'AC');
     assert.deepStrictEqual(bf({ status: 'final', verdict: 'Wrong answer on test 3' })[0], 'WA');
     assert.deepStrictEqual(bf({ status: 'final', verdict: 'Time limit exceeded on test 9' })[0], 'TLE');
     assert.deepStrictEqual(bf({ status: 'judging', verdict: 'Running on test 2' })[0], '…');
-    const ask = (msg, tab) => new Promise((resolve) => listener(msg, tab ? { tab: { id: 7 } } : {}, resolve));
+    const ask = bg.ask;
     assert.strictEqual((await ask({ type: 'fetch', token: TOKEN, port: 27121 }, true)).ok, true);
     await ask({ type: 'stage', stage: 'submitted' }, true);
     await ask({ type: 'report', report: { status: 'final', verdict: 'Accepted', time: '46 ms' } }, true);
@@ -1141,6 +1296,68 @@ async function runJudge(cr, input, expected, extra = {}) {
     const [url, method, body] = fetched[fetched.length - 1];
     assert.deepStrictEqual([url, method, JSON.parse(body).token], ['http://127.0.0.1:27121/cpforge/import', 'POST', TOKEN]);
     assert.strictEqual((await ask({ type: 'import', token: TOKEN, port: 'x', html: '' }, true)).ok, false);
+    // A page opened for Import closes itself once VS Code has the problem.
+    assert.strictEqual((await ask({ type: 'closeTab' }, true)).ok, true);
+    assert.deepStrictEqual(bg.removed, [7]);
+  });
+  await test('browser extension: the live link gets a problem for Import without a tab, or opens one for a check', async () => {
+    let page = { text: '<div class="problem-statement"><div class="title">A. Binur isn\'t stupid</div></div>' };
+    const bg = loadBackground((url) => (url.startsWith('https://') ? page : { body: { ok: true } }));
+    await until(() => bg.sockets.length === 1 && bg.sockets[0].sent.length === 1, 'link open');
+    const ws = bg.sockets[0];
+    assert.strictEqual(ws.url, 'ws://127.0.0.1:27121/cpforge/ws');
+    const hello = JSON.parse(ws.sent[0]);
+    assert.deepStrictEqual([hello.type, hello.version], ['hello', bg.ctx.chrome.runtime.getManifest().version]);
+    await until(() => bg.alarms.length === 1, 'alarm');
+    assert.deepStrictEqual(bg.alarms[0], ['cpforge-link', 0.5]);
+    const job = (o) => ws.onmessage({ data: JSON.stringify({ type: 'import', token: TOKEN, url: 'https://codeforces.com/gym/422752/problem/A', ...o }) });
+    const posts = () => bg.fetched.filter((f) => f[0] === 'http://127.0.0.1:27121/cpforge/import').map((f) => JSON.parse(f[2]));
+
+    // The browser's own sign-in and checks pass: the page goes to VS Code, no tab opens.
+    job();
+    await until(() => posts().length === 1, 'page sent');
+    const got = bg.fetched.find((f) => f[0] === 'https://codeforces.com/gym/422752/problem/A');
+    assert.strictEqual(got[3], 'include', 'fetched with the browser\'s cookies');
+    assert.deepStrictEqual([posts()[0].token, posts()[0].html], [TOKEN, page.text]);
+    assert.strictEqual(bg.tabs.length, 0);
+
+    // The site shows its check here too: the page opens for the user, and VS Code hears about it.
+    page = { ok: false, status: 403, text: '<title>Just a moment...</title>' };
+    job();
+    await until(() => posts().length === 2, 'tab reported');
+    assert.deepStrictEqual(posts()[1], { token: TOKEN, tab: true }); // parsed here, so plain objects
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(bg.tabs)), [{ url: `https://codeforces.com/gym/422752/problem/A#cpforge-import=${TOKEN}:27121`, active: true }]);
+    assert.deepStrictEqual(bg.focused, [[3, true]]);
+
+    // Only judge pages, and only with a real token.
+    const before = bg.fetched.length;
+    job({ url: 'https://evil.example/settings' });
+    job({ url: 'http://codeforces.com/gym/1/problem/A' });
+    job({ token: 'x' });
+    ws.onmessage({ data: 'not json' });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(bg.fetched.length, before);
+
+    // VS Code is asked first with a plain request (a refused WebSocket would show as an error).
+    assert.strictEqual(bg.fetched[0][0], 'http://127.0.0.1:27121/cpforge/ping');
+    // A new port reconnects; a closed link is opened again by the alarm.
+    await bg.ask({ type: 'set-port', port: 28000 }, false);
+    await until(() => bg.sockets.length === 2, 'reconnected');
+    assert.deepStrictEqual([ws.readyState, bg.sockets[1].url], [3, 'ws://127.0.0.1:28000/cpforge/ws']);
+    bg.sockets[1].close();
+    bg.alarm({ name: 'cpforge-link' });
+    await until(() => bg.sockets.length === 3, 'alarm reconnects');
+    // Several wake-ups at once still open one link; without VS Code none is opened.
+    bg.sockets[2].close();
+    bg.alarm({ name: 'cpforge-link' });
+    bg.alarm({ name: 'cpforge-link' });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(bg.sockets.length, 4);
+    const quiet = loadBackground(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual([quiet.fetched.length, quiet.sockets.length], [1, 0]);
   });
   await test('browser extension: a missing form and a login redirect are reported, not ignored', async () => {
     const empty = fakePage(`https://codeforces.com/contest/71/submit#cpforge=${TOKEN}:27121`, '<p>Please log in</p>', { fetch: () => ({ ok: true, sub }) });

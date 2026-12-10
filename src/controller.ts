@@ -1,3 +1,4 @@
+import { execFile } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -67,6 +68,18 @@ const SUBMISSION_TTL = 30 * 60 * 1000;
 const BROWSER_IMPORT_TTL = 15 * 60 * 1000;
 /** Sites whose pages the CP Forge Submit extension can send back (its host permissions). */
 const BROWSER_IMPORT_SITES = new Set(['codeforces', 'atcoder', 'cses']);
+/** How long CP Forge Submit may take to fetch a page in the background before a tab opens instead. */
+const BROWSER_FETCH_WAIT = 15 * 1000;
+
+/** A problem that Import asked the browser for; `done` is its name once it has arrived. */
+interface PendingImport {
+  url: string;
+  site: string;
+  created: number;
+  /** A tab shows the page (opened by CP Forge, or by CP Forge Submit when the site wanted a check). */
+  tab?: boolean;
+  done?: string;
+}
 
 
 /** Sent by the Create Problem / Problem settings form in the panel. */
@@ -139,7 +152,7 @@ export class Controller implements vscode.Disposable {
   private readonly problems = new Map<string, ProblemData>();
   private readonly pendingSubmissions = new Map<string, PendingSubmission>();
   /** Problems Import opened in the browser, by token: their page comes back from CP Forge Submit. */
-  private readonly pendingImports = new Map<string, { url: string; created: number }>();
+  private readonly pendingImports = new Map<string, PendingImport>();
   /** Problems per folder for the contest view (refreshed every few seconds). */
   private readonly contestCache = new Map<string, { at: number; list: { file: string; name: string; group?: string; verdict?: string; receivedAt?: number }[] }>();
   private readonly states = new Map<string, FileState>();
@@ -1114,30 +1127,25 @@ export class Controller implements vscode.Disposable {
     this.refresh();
   }
 
-  /** "Import" in the Create Problem form: fill the form from a judge site, or open the browser. */
+  /** "Import" in the Create Problem form: fill the form from a judge site, or get it through the browser. */
   private async importProblem(siteId: string, query: string) {
+    // With CP Forge Submit connected, a browser check goes to the browser at once (no retries).
+    const browser = this.server.browsers > 0;
     try {
-      this.importDone(await sites.importProblem(siteId, query));
+      this.importDone(await sites.importProblem(siteId, query, undefined, { retryBlocked: !browser }));
     } catch (e) {
       if (!(e instanceof sites.BrowserNeeded)) {
         this.importReply({ ok: false, message: e instanceof Error ? e.message : String(e) });
         return;
       }
-      // A browser check: the user's own browser opens the page, and CP Forge Submit sends it back.
-      const comesBack = e.reason === 'blocked' && !!e.site && BROWSER_IMPORT_SITES.has(e.site.id) && this.server.listening;
-      let token = '';
-      if (comesBack) {
-        token = crypto.randomBytes(16).toString('hex');
-        for (const [t, x] of this.pendingImports) if (Date.now() - x.created > BROWSER_IMPORT_TTL) this.pendingImports.delete(t);
-        this.pendingImports.set(token, { url: e.url, created: Date.now() });
+      if (e.reason === 'blocked' && e.site && BROWSER_IMPORT_SITES.has(e.site.id) && this.server.listening) {
+        await this.importThroughBrowser(e.site, e.url);
+        return;
       }
-      // The token travels in the URL fragment, which browsers never send to the site's server.
-      await this.openWeb(comesBack ? `${e.url}#cpforge-import=${token}:${this.server.port}` : e.url);
-      const send = comesBack
-        ? "Opened it in your browser: the CP Forge Submit extension reads it there and the problem is created here by itself (without that extension, click Competitive Companion's green + on the page)."
-        : this.server.listening
-          ? "Opened the problem in your browser: click Competitive Companion's green + there and it arrives here."
-          : `Opened the problem in your browser, but CP Forge is not listening on port ${this.server.port} (${this.server.error ?? 'stopped'}), so Competitive Companion cannot send it yet. Use Fix at the bottom of the panel.`;
+      await this.openWeb(e.url);
+      const send = this.server.listening
+        ? "Opened the problem in your browser: click Competitive Companion's green + there and it arrives here."
+        : `Opened the problem in your browser, but CP Forge is not listening on port ${this.server.port} (${this.server.error ?? 'stopped'}), so Competitive Companion cannot send it yet. Use Fix at the bottom of the panel.`;
       const why =
         e.reason === 'blocked'
           ? `${e.site?.name} asked for a browser check, so CP Forge could not download it.`
@@ -1145,25 +1153,60 @@ export class Controller implements vscode.Disposable {
             ? `${e.site?.name} only works in a browser.`
             : 'CP Forge cannot read this site directly.';
       this.importReply({ ok: false, opened: true, site: e.site?.id, message: `${why} ${send}` });
-      if (comesBack) {
-        setTimeout(() => {
-          if (!this.pendingImports.has(token)) return;
-          this.importReply({
-            ok: false,
-            opened: true,
-            message: `Nothing has come back from the browser yet. Install CP Forge Submit (CP Forge: Install the Browser Extension) so problems come back by themselves, or click Competitive Companion's green + on the page.`,
-          });
-        }, 30000);
-      }
     }
   }
 
-  private importReply(r: { ok: boolean; message: string; site?: string; patch?: Record<string, unknown>; opened?: boolean; open?: boolean }) {
+  /**
+   * A browser check on a judge that CP Forge Submit knows. The extension, connected over its live
+   * link, fetches the page with the browser's own sign-in and checks, without a tab; only when the
+   * site wants the check done by hand does it open the page, and it sends the problem once it
+   * shows. Without the live link the page opens in the default browser, and the extension sends it
+   * from there. The check itself is never answered or worked around.
+   */
+  private async importThroughBrowser(site: sites.SiteInfo, url: string) {
+    const token = crypto.randomBytes(16).toString('hex');
+    for (const [t, x] of this.pendingImports) if (Date.now() - x.created > BROWSER_IMPORT_TTL) this.pendingImports.delete(t);
+    const pending: PendingImport = { url, site: site.name, created: Date.now() };
+    this.pendingImports.set(token, pending);
+    const openTab = async () => {
+      pending.tab = true;
+      // The token travels in the URL fragment, which browsers never send to the site's server.
+      await this.openWeb(`${url}#cpforge-import=${token}:${this.server.port}`);
+      this.importReply({
+        ok: false,
+        opened: true,
+        site: site.id,
+        message: `${site.name} asked for a browser check, so CP Forge could not download it. Opened it in your browser: CP Forge Submit sends it here by itself and closes the tab (without that extension, click Competitive Companion's green + on the page).`,
+      });
+      setTimeout(() => {
+        if (pending.done || this.pendingImports.get(token) !== pending) return;
+        this.importReply({
+          ok: false,
+          opened: true,
+          message:
+            'Nothing has come back from the browser yet. Install CP Forge Submit (CP Forge: Install the Browser Extension), or reload it on the browser\'s extensions page if it is older than 0.5.2. Or click Competitive Companion\'s green + on the page.',
+        });
+      }, 30000);
+    };
+    if (this.server.tell({ type: 'import', token, url }) === 0) {
+      await openTab();
+      return;
+    }
+    this.importReply({ ok: false, pending: true, site: site.id, message: `${site.name} asked for a browser check: getting the problem through your browser…` });
+    setTimeout(() => {
+      if (!pending.done && !pending.tab && this.pendingImports.get(token) === pending) void openTab();
+    }, BROWSER_FETCH_WAIT);
+  }
+
+  private importReply(r: { ok: boolean; message: string; site?: string; patch?: Record<string, unknown>; opened?: boolean; open?: boolean; pending?: boolean }) {
     this.panel.post({ type: 'importResult', ...r });
   }
 
-  /** Fills the Create Problem form with an imported problem (opening the form when it came from the browser). */
-  private importDone(p: sites.ImportedProblem, fromBrowser = false) {
+  /**
+   * Fills the Create Problem form with an imported problem (opening the form when it came from the
+   * browser); `tab` brings VS Code back when the user was taken to the browser for it.
+   */
+  private importDone(p: sites.ImportedProblem, fromBrowser = false, tab = false) {
     this.hints.set(p.url, p.complexity ? { name: p.complexity.name, bound: p.complexity.bound } : null);
     const n = p.tests.length;
     const facts = [
@@ -1189,8 +1232,9 @@ export class Controller implements vscode.Disposable {
         tests: n ? p.tests : [{ input: '', output: '' }],
       },
     });
-    if (fromBrowser) {
-      void vscode.commands.executeCommand('cpforge.panel.focus');
+    if (fromBrowser) void vscode.commands.executeCommand('cpforge.panel.focus');
+    if (tab) {
+      raiseWindow();
       void vscode.window.showInformationMessage(`CP Forge: "${p.name}" came back from your browser.`);
     }
   }
@@ -1422,7 +1466,7 @@ export class Controller implements vscode.Disposable {
 
   /** Requests from the CP Forge browser extension. */
   private async submitRoute(method: string, route: string, body: unknown): Promise<{ status: number; body?: unknown }> {
-    // A problem page that Import opened in the browser, sent back by the extension.
+    // A problem page that Import asked the browser for, sent back by the extension.
     if (method === 'POST' && route === '/cpforge/import') {
       const b = (body ?? {}) as Record<string, unknown>;
       const token = typeof b.token === 'string' ? b.token : '';
@@ -1430,11 +1474,24 @@ export class Controller implements vscode.Disposable {
       if (!pending || Date.now() - pending.created > BROWSER_IMPORT_TTL) {
         return { status: 404, body: { error: 'This import has expired. Click Import in VS Code again.' } };
       }
+      // Already here (from another browser, or from the tab after the background fetch).
+      if (pending.done) return { status: 200, body: { ok: true, name: pending.done } };
+      // The site wants its check done by hand: CP Forge Submit opened the page in a tab.
+      if (b.tab === true) {
+        pending.tab = true;
+        this.importReply({
+          ok: false,
+          opened: true,
+          message: `${pending.site} wants its check done in your browser, so a tab with the problem is open there. As soon as the problem shows, it comes here by itself and the tab closes.`,
+        });
+        return { status: 202, body: { ok: true } };
+      }
       if (typeof b.html !== 'string' || !b.html) return { status: 400, body: { error: 'The page was empty.' } };
       try {
         const p = await sites.importFromPage(pending.url, b.html);
-        this.pendingImports.delete(token);
-        this.importDone(p, true);
+        if (pending.done) return { status: 200, body: { ok: true, name: pending.done } };
+        pending.done = p.name;
+        this.importDone(p, true, pending.tab);
         return { status: 200, body: { ok: true, name: p.name } };
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
@@ -1584,4 +1641,14 @@ export class Controller implements vscode.Disposable {
         : `✗ Competitive Companion: ${this.server.error ?? 'not listening'}`,
     );
   }
+}
+
+/**
+ * Brings VS Code to the front after the browser was used for an import (macOS, where VS Code runs
+ * from an app bundle on this machine; elsewhere the window stays where it is).
+ */
+function raiseWindow(): void {
+  if (process.platform !== 'darwin') return;
+  const app = vscode.env.appRoot.replace(/\/Contents\/Resources\/app\/?$/, '');
+  if (app.endsWith('.app')) execFile('open', [app], () => undefined);
 }

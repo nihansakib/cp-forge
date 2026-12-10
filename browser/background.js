@@ -1,6 +1,7 @@
 // CP Forge Submit: talks to CP Forge in VS Code (http://127.0.0.1:<port>) for the content script,
 // remembers which tab is following which submission, fills in code editors inside the page, shows
-// the verdict on the toolbar icon, sends problem pages that Import opened, and answers the popup.
+// the verdict on the toolbar icon, gets problem pages for Import (see "live link" below), and
+// answers the popup.
 
 const key = (tabId) => `tab:${tabId}`;
 const DEFAULT_PORT = 27121;
@@ -97,6 +98,10 @@ async function handleTab(msg, tabId) {
       await badge(tabId, '✓', '#1e8e5a');
       return { name: r.name };
     }
+    case 'closeTab':
+      // Only asked by a page that was opened for Import, once VS Code has the problem.
+      await chrome.tabs.remove(tabId).catch(() => {});
+      return {};
     case 'fetch': {
       await badge(tabId, '↑', '#5b4bd6');
       const sub = await cpforge(msg.port, `/cpforge/submission/${msg.token}`);
@@ -154,6 +159,9 @@ async function handlePopup(msg) {
       const port = Number(msg.port);
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Not a port number.');
       await chrome.storage.local.set({ port });
+      if (link) link.close();
+      link = null;
+      void connect();
       return {};
     }
   }
@@ -174,5 +182,102 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void chrome.storage.session.remove(key(tabId));
 });
 
+// ------------------------------------------------------------------ live link to VS Code
+// While VS Code runs, a WebSocket to CP Forge stays open. When Import meets a browser check, CP
+// Forge asks for the page over it: the page is fetched here, with this browser's own sign-in and
+// checks, and no tab opens. Only when the site wants its check done by hand does a tab open; the
+// content script sends the problem once it shows. A check is never answered or worked around.
+
+/** Pages Import may ask for, and text that only their problem pages have. */
+const IMPORT_PAGES = { 'codeforces.com': 'problem-statement', 'atcoder.jp': 'task-statement', 'cses.fi': 'Time limit:' };
+let link = null;
+let linking = null;
+
+/** Opens the live link if VS Code is there (one attempt at a time). */
+function connect() {
+  if (!linking) linking = openLink().finally(() => (linking = null));
+  return linking;
+}
+
+async function openLink() {
+  if (link) return;
+  const { port = DEFAULT_PORT } = await chrome.storage.local.get('port');
+  // Asked first with a plain request: a refused WebSocket would fill the extension's error list
+  // every half minute while VS Code is closed, a refused fetch stays quiet.
+  try {
+    if (!(await fetch(`http://127.0.0.1:${port}/cpforge/ping`)).ok) return;
+  } catch {
+    return;
+  }
+  if (link) return;
+  let ws;
+  try {
+    ws = new WebSocket(`ws://127.0.0.1:${port}/cpforge/ws`);
+  } catch {
+    return;
+  }
+  link = ws;
+  let beat = 0;
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: 'hello', version: chrome.runtime.getManifest().version }));
+    // A message every 20 s keeps this service worker awake while VS Code is open.
+    beat = setInterval(() => ws.readyState === 1 && ws.send('{"type":"alive"}'), 20000);
+  };
+  ws.onmessage = (ev) => {
+    let m;
+    try {
+      m = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (m && m.type === 'import') importJob(m, port).catch(() => {});
+  };
+  ws.onclose = () => {
+    clearInterval(beat);
+    if (link === ws) link = null;
+  };
+}
+
+/** Import in VS Code met a browser check: fetch the page here, or open it when the site insists. */
+async function importJob(job, port) {
+  const token = String(job.token || '');
+  let url;
+  try {
+    url = new URL(job.url);
+  } catch {
+    return;
+  }
+  const mark = IMPORT_PAGES[url.hostname];
+  if (!/^[0-9a-f]{32}$/.test(token) || url.protocol !== 'https:' || !mark) return;
+  url.hash = '';
+  let html = '';
+  try {
+    const r = await fetch(url.href, { credentials: 'include', cache: 'no-store' });
+    const text = await r.text();
+    if (r.ok && text.includes(mark)) html = text;
+  } catch {
+    /* offline, or the site refused: open it instead */
+  }
+  const post = (body) =>
+    cpforge(port, '/cpforge/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) });
+  if (html) {
+    await post({ html });
+    return;
+  }
+  // A check (or a sign-in) is waiting for the user: show the page, and tell VS Code it is open.
+  const tab = await chrome.tabs.create({ url: `${url.href}#cpforge-import=${token}:${port}`, active: true });
+  if (tab && tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  await post({ tab: true });
+}
+
+// The link opens when the browser starts, and VS Code is looked for every half minute while it is closed.
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === 'cpforge-link') void connect();
+});
+chrome.runtime.onStartup.addListener(() => void connect());
+chrome.runtime.onInstalled.addListener(() => void connect());
+chrome.alarms.get('cpforge-link').then((a) => a || chrome.alarms.create('cpforge-link', { periodInMinutes: 0.5 }));
+void connect();
+
 // Exposed for test/smoke.js (which loads this file with a fake chrome object).
-if (typeof module !== 'undefined' && module.exports) module.exports = { badgeFor };
+if (typeof module !== 'undefined' && module.exports) module.exports = { badgeFor, connect, importJob };

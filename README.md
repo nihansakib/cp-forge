@@ -103,10 +103,11 @@ At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*)
 | Baekjoon | `1000` | Imported |
 | LightOJ, SPOJ, Virtual Judge, HackerRank, HackerEarth, UVa, DMOJ, Eolymp, beecrowd, Luogu, USACO, Aizu, Library Checker, AcWing, NowCoder, LibreOJ, UOJ, TLX, Hydro, PTA, CodeDrills | link or ID | Opened in your browser |
 
-**Browser checks.** Codeforces (and now and then AtCoder or CSES) sometimes shows programs a "verify you are a browser" page instead of the problem. CP Forge never answers or works around that check. Instead:
+**Browser checks.** Codeforces (and now and then AtCoder or CSES) sometimes shows programs a "verify you are a browser" page instead of the problem, and private gyms and group contests only show the problem to a signed-in browser. CP Forge never answers or works around that check. Instead it asks your browser:
 
-1. It asks again a few seconds later, twice: the check comes and goes, so this usually gets the problem.
-2. If the check is still there, the problem opens in your browser, where it loads normally, and the **CP Forge Submit** browser extension (see [Submit](#submit)) sends the page back to VS Code by itself. The problem is created as if Import had read it. Without that extension, click Competitive Companion's green **+** on the page instead.
+1. With the **CP Forge Submit** browser extension (see [Submit](#submit)) running, the extension gets the page in the background, with your browser's own sign-in and checks, and the problem is created in VS Code. **No tab opens.**
+2. If the site wants its check done by hand, the extension opens the page. Once the check is done and the problem shows, it goes to VS Code, the tab closes, and VS Code comes back to the front.
+3. Without the extension, Import asks again twice, a few seconds apart (the check comes and goes), then opens the problem in your browser. Click Competitive Companion's green **+** there.
 
 The sites in the last row block programs that are not browsers, or build their pages with JavaScript. CP Forge does not try to get around that: it opens the problem in your browser, and the green **+** of Competitive Companion sends it to CP Forge as usual. Any other link is opened the same way. (GeeksforGeeks, TopCoder and Codewars are not supported: Competitive Companion does not read them either.)
 
@@ -336,7 +337,7 @@ Press **F5** in VS Code to start an Extension Development Host with CP Forge loa
 | `src/library.ts`, `src/libraryui.ts` | Algorithm library: metadata, dependencies, where the code goes; the picker and `cpf` completions |
 | `resources/library/`, `test/library/` | The snippets (one file each, metadata in the first comment lines) and their brute-force tests |
 | `media/panel.js`, `media/panel.css` | Sidebar UI |
-| `browser/` | The CP Forge Submit browser extension: fills in submit forms, follows verdicts |
+| `browser/` | The CP Forge Submit browser extension: fills in submit forms, follows verdicts, gets problems for Import |
 
 ## Contributing
 
