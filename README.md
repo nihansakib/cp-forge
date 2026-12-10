@@ -311,7 +311,3 @@ Press **F5** in VS Code to start an Extension Development Host with CP Forge loa
 | `resources/library/`, `test/library/` | The snippets (one file each, metadata in the first comment lines) and their brute-force tests |
 | `media/panel.js`, `media/panel.css` | Sidebar UI |
 | `browser/` | The CP Forge Submit browser extension: fills in submit forms, follows verdicts |
-
-## Credits
-
-UI fonts: [Geist and Geist Mono](https://github.com/vercel/geist-font) by Vercel, licensed under the SIL Open Font License 1.1 (`media/fonts/OFL-Geist.txt`).
