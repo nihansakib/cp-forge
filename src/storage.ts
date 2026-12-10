@@ -1,0 +1,114 @@
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import { ProblemData } from './types';
+
+/** Testcases live next to the solution: <dir>/.cpforge/<file name>.json */
+export function dataFile(src: string): string {
+  return path.join(path.dirname(src), '.cpforge', path.basename(src) + '.json');
+}
+
+export function newId(): string {
+  return crypto.randomBytes(6).toString('hex');
+}
+
+/** Inputs and outputs bigger than this live in their own files: <dir>/.cpforge/<file>.data/<id>.in|.ans */
+export const BIG_TEST_BYTES = 256 * 1024;
+
+export function bigDataDir(src: string): string {
+  return path.join(path.dirname(src), '.cpforge', path.basename(src) + '.data');
+}
+
+/** What each big-test file holds now, so unchanged tests are not written again. */
+const written = new Map<string, string>();
+
+const FIELDS = [
+  ['input', 'in'],
+  ['output', 'ans'],
+] as const;
+
+export function load(src: string): ProblemData | undefined {
+  try {
+    const d = JSON.parse(fs.readFileSync(dataFile(src), 'utf8'));
+    if (!d || !Array.isArray(d.tests)) return undefined;
+    const dir = bigDataDir(src);
+    const text = (t: any, field: 'input' | 'output'): string => {
+      const ref = t[`${field}File`];
+      if (typeof ref === 'string' && /^[\w.-]+$/.test(ref)) {
+        try {
+          const p = path.join(dir, ref);
+          const v = fs.readFileSync(p, 'utf8');
+          written.set(p, v);
+          return v;
+        } catch {
+          return '';
+        }
+      }
+      return typeof t[field] === 'string' ? t[field] : '';
+    };
+    d.tests = d.tests.map((t: any) => ({
+      id: typeof t.id === 'string' && /^[\w-]+$/.test(t.id) ? t.id : newId(),
+      input: text(t, 'input'),
+      output: text(t, 'output'),
+      ...(t.sample ? { sample: true } : {}),
+    }));
+    d.version = 1;
+    if (typeof d.name !== 'string') d.name = path.basename(src, path.extname(src));
+    return d as ProblemData;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Saves the problem. Big inputs/outputs go to files of their own and are only rewritten when they
+ * change, so editing one small test of a problem with 50 MB of tests stays instant.
+ */
+export function save(src: string, data: ProblemData): void {
+  const f = dataFile(src);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const dir = bigDataDir(src);
+  const used = new Set<string>();
+  const tests = data.tests.map((t) => {
+    const out: Record<string, unknown> = { ...t };
+    for (const [field, ext] of FIELDS) {
+      const v = t[field];
+      if (v.length <= BIG_TEST_BYTES) continue;
+      const name = `${t.id}.${ext}`;
+      const p = path.join(dir, name);
+      if (written.get(p) !== v || !fs.existsSync(p)) {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(p, v);
+        written.set(p, v);
+      }
+      out[field] = '';
+      out[`${field}File`] = name;
+      used.add(name);
+    }
+    return out;
+  });
+  // Files of deleted tests, or of tests that became small.
+  try {
+    for (const n of fs.readdirSync(dir)) {
+      if (used.has(n)) continue;
+      fs.rmSync(path.join(dir, n), { force: true });
+      written.delete(path.join(dir, n));
+    }
+    if (!used.size) fs.rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* no big tests */
+  }
+  fs.writeFileSync(f, JSON.stringify({ ...data, tests }, null, 2));
+}
+
+/** "A. Watermelon" -> "A_Watermelon" (safe as a file name on every OS). */
+export function sanitizeName(name: string): string {
+  const base = name
+    .normalize('NFKD')
+    .replace(/[^\w]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 80);
+  // Windows cannot create files with these names, whatever the extension.
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base) ? base + '_' : base;
+}

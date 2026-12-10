@@ -1,0 +1,43 @@
+:root {
+  --bg: #16161a;
+  --surface: #1f1f25;
+  --line: #2c2c35;
+  --fg: #e6e6ea;
+  --fg-2: #a7a7b3;
+  --accent: #ff8a1f;
+  --ok: #3ddc97;
+  --bad: #ff6b6b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  width: 320px; margin: 0; padding: 14px;
+  background: var(--bg); color: var(--fg);
+  font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+h1 { margin: 0; font-size: 14px; font-weight: 650; }
+.sub { margin: 1px 0 0; color: var(--fg-2); font-size: 11.5px; }
+.card { padding: 10px 11px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+#conn { display: flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-2); flex: none; }
+#conn.ok .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+#conn.bad .dot { background: var(--bad); }
+.label { margin-bottom: 5px; color: var(--fg-2); font-size: 10.5px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+.verdict { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.badge { padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); }
+.meta { margin-top: 3px; color: var(--fg-2); font-size: 11.5px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+#last-link { display: inline-block; margin-top: 5px; font-size: 12px; }
+.how ol { margin: 0; padding-left: 18px; color: var(--fg-2); }
+.how li { margin: 2px 0; }
+.how b { color: var(--fg); }
+details { margin: 4px 0 8px; color: var(--fg-2); font-size: 12px; }
+summary { cursor: pointer; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+input { width: 90px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; }
+.hint { margin: 6px 0 0; font-size: 11px; }
+code { font-size: 11px; }
+footer { padding-top: 8px; border-top: 1px solid var(--line); text-align: center; color: var(--fg-2); font-size: 11px; }
+footer a { font-weight: 600; }

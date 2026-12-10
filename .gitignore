@@ -1,0 +1,24 @@
+# dependencies and build output
+node_modules/
+out/
+*.vsix
+*.zip
+
+# test runs
+.vscode-test/
+
+# problems solved while trying the extension in this folder (and their programs)
+.cpforge/
+/*.cpp
+/*.cc
+/*.c
+/*.py
+/*.java
+/*.kt
+/*.rs
+/*.go
+/A_Watermelon
+
+# OS files
+.DS_Store
+Thumbs.db

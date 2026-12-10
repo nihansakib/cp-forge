@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+<title>CP Forge Submit</title>
+</head>
+<body>
+<header>
+  <img src="icons/icon48.png" alt="" width="32" height="32">
+  <div>
+    <h1>CP Forge Submit</h1>
+    <p class="sub">Submits from VS Code and brings the verdict back</p>
+  </div>
+</header>
+
+<section class="card" id="conn">
+  <span class="dot"></span><span id="conn-text">Checking VS Code…</span>
+</section>
+
+<section class="card" id="last" hidden>
+  <div class="label">Last submission</div>
+  <div class="verdict"><span class="badge" id="last-badge"></span><span id="last-text"></span></div>
+  <div class="meta" id="last-meta"></div>
+  <a href="#" id="last-link" hidden>Open the submission</a>
+</section>
+
+<section class="card how">
+  <div class="label">How to submit</div>
+  <ol>
+    <li>Log in to Codeforces, AtCoder or CSES here.</li>
+    <li>In VS Code, click <b>Submit</b> in the CP Forge panel.</li>
+    <li>This tab fills in the form, submits, and the verdict appears in VS Code.</li>
+  </ol>
+</section>
+
+<details>
+  <summary>Settings</summary>
+  <label>CP Forge port in VS Code <input id="port" type="number" min="1" max="65535"></label>
+  <p class="hint">Only change it if you changed <code>cpforge.port</code> in VS Code.</p>
+</details>
+
+<footer>Created by <a href="https://nihansakib.com" target="_blank" rel="noopener">Nihan Sakib</a></footer>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+{
+  "name": "cp-forge",
+  "displayName": "CP Forge",
+  "description": "Competitive programming judge for VS Code: run & judge testcases, import problems by link or ID or from Competitive Companion, see time + memory, sanitizers and more.",
+  "version": "0.5.0",
+  "publisher": "cpforge",
+  "license": "MIT",
+  "author": {
+    "name": "Nihan Sakib",
+    "url": "https://nihansakib.com"
+  },
+  "homepage": "https://github.com/nihansakib/cp-forge#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nihansakib/cp-forge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nihansakib/cp-forge/issues"
+  },
+  "icon": "media/logo.png",
+  "galleryBanner": {
+    "color": "#1c120c",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Other"
+  ],
+  "keywords": [
+    "algorithms",
+    "atcoder",
+    "codechef",
+    "codeforces",
+    "competitive programming",
+    "cph",
+    "cses",
+    "judge",
+    "leetcode",
+    "segment tree",
+    "snippets",
+    "testcase",
+    "testcases"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode CP Forge does not compile or run code, and ignores the folder's settings for compile commands, templates and folders.",
+      "restrictedConfigurations": [
+        "cpforge.languages",
+        "cpforge.cppCompiler",
+        "cpforge.templates",
+        "cpforge.problemsFolder",
+        "cpforge.runOnSave",
+        "cpforge.submitLanguage",
+        "cpforge.parallelTests"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "CP Forge compiles and runs programs, which needs files on disk."
+    }
+  },
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cpforge",
+          "title": "CP Forge",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "cpforge": [
+        {
+          "type": "webview",
+          "id": "cpforge.panel",
+          "name": "Judge"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "cpforge.runAll",
+        "title": "Run All Testcases",
+        "category": "CP Forge",
+        "icon": "$(play)"
+      },
+      {
+        "command": "cpforge.addTestcase",
+        "title": "Add Testcase",
+        "category": "CP Forge"
+      },
+      {
+        "command": "cpforge.addTestFromFile",
+        "title": "Add Testcase from Files (big inputs)",
+        "category": "CP Forge"
+      },
+      {
+        "command": "cpforge.insertAlgorithm",
+        "title": "Insert Algorithm…",
+        "category": "CP Forge",
+        "icon": "$(book)"
+      },
+      {
+        "command": "cpforge.createInteractor",
+        "title": "Create Interactor (judge an interactive problem)",
+        "category": "CP Forge"
+      },
+      {
+        "command": "cpforge.newProblem",
+        "title": "Create Problem",
+        "category": "CP Forge",
+        "icon": "$(add)"
+      },
+      {
+        "command": "cpforge.importProblem",
+        "title": "Import Problem from a Site (link or ID)",
+        "category": "CP Forge",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "cpforge.editProblem",
+        "title": "Edit Problem Settings",
+        "category": "CP Forge",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "cpforge.submit",
+        "title": "Submit Solution (runs the tests first)",
+        "category": "CP Forge",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "cpforge.browserExtension",
+        "title": "Install the Browser Extension (for Submit)",
+        "category": "CP Forge"
+      },
+      {
+        "command": "cpforge.setup",
+        "title": "Set Up This Computer (install compilers)",
+        "category": "CP Forge"
+      },
+      {
+        "command": "cpforge.doctor",
+        "title": "Doctor (check compilers & setup)",
+        "category": "CP Forge"
+      },
+      {
+        "command": "cpforge.restartServer",
+        "title": "Restart Competitive Companion Listener",
+        "category": "CP Forge"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "cpforge.newProblem",
+          "when": "view == cpforge.panel",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cpforge.editProblem",
+          "when": "view == cpforge.panel",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "cpforge.runAll",
+          "when": "resourceExtname =~ /^\\.(cpp|cc|cxx|c|py|java|kt|rs|go|js)$/",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "cpforge.insertAlgorithm",
+          "when": "editorLangId == cpp || editorLangId == python",
+          "group": "1_modification@9"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "cpforge.runAll",
+        "key": "ctrl+alt+r",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "cpforge.insertAlgorithm",
+        "key": "ctrl+alt+l",
+        "when": "editorTextFocus && (editorLangId == cpp || editorLangId == python)"
+      }
+    ],
+    "configuration": {
+      "title": "CP Forge",
+      "properties": {
+        "cpforge.port": {
+          "type": "number",
+          "default": 27121,
+          "description": "Port to receive problems from the Competitive Companion browser extension. 27121 works out of the box; if you use another port, add it under 'Custom ports' in Competitive Companion's settings."
+        },
+        "cpforge.timeLimit": {
+          "type": "number",
+          "default": 2000,
+          "description": "Default time limit per testcase in milliseconds (problems from Competitive Companion use their own limit)."
+        },
+        "cpforge.checker": {
+          "type": "string",
+          "enum": [
+            "token",
+            "nocase",
+            "exact",
+            "float"
+          ],
+          "enumDescriptions": [
+            "Compare whitespace-separated tokens (like most online judges)",
+            "Tokens, ignoring upper/lower case (YES = yes)",
+            "Compare line by line (trailing spaces ignored)",
+            "Tokens, numbers compared with an absolute/relative error (cpforge.floatEpsilon)"
+          ],
+          "default": "token",
+          "description": "Default way to compare your output with the expected output."
+        },
+        "cpforge.floatEpsilon": {
+          "type": "number",
+          "default": 0.000001,
+          "description": "Allowed absolute or relative error for the float checker."
+        },
+        "cpforge.defaultLanguage": {
+          "type": "string",
+          "enum": [
+            "cpp",
+            "c",
+            "python",
+            "java",
+            "kotlin",
+            "rust",
+            "go",
+            "javascript"
+          ],
+          "default": "cpp",
+          "description": "Language listed first when a problem arrives from Competitive Companion (and used without asking when cpforge.askLanguage is off)."
+        },
+        "cpforge.askLanguage": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a problem arrives from Competitive Companion, ask which language to solve it in. Off: use cpforge.defaultLanguage."
+        },
+        "cpforge.problemsFolder": {
+          "type": "string",
+          "default": "",
+          "description": "Where received problems are saved. Empty = the open workspace folder. Relative paths are inside the workspace; absolute paths and ~ work too.",
+          "scope": "machine-overridable"
+        },
+        "cpforge.groupByContest": {
+          "type": "boolean",
+          "default": false,
+          "description": "Put received problems into a sub-folder named after the contest."
+        },
+        "cpforge.templates": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Template file per language, e.g. `{ \"cpp\": \"~/cp/template.cpp\" }`. Without one, new solution files are empty. Placeholders: `${problemName}`, `${url}`, `${group}`, `${date}`, `${time}`.",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "scope": "machine-overridable"
+        },
+        "cpforge.languages": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Override compile/run commands per language (arrays of arguments, no shell). Variables: `${file}`, `${dir}`, `${base}`, `${exe}`, `${outDir}`. Example: `{ \"cpp\": { \"compile\": [\"g++-14\", \"-std=c++20\", \"-O2\", \"${file}\", \"-o\", \"${exe}\"] }, \"python\": { \"run\": [\"pypy3\", \"${file}\"] } }`",
+          "scope": "machine-overridable"
+        },
+        "cpforge.cppCompiler": {
+          "type": "string",
+          "default": "auto",
+          "markdownDescription": "C++ compiler. `auto`: on macOS, GNU g++ from Homebrew when installed (like the judges: fast `cin`, `<bits/stdc++.h>`, pb_ds), otherwise `g++`. `default`: always the plain `g++` command. Or a compiler path such as `/opt/homebrew/bin/g++-16`. A compile command in `cpforge.languages` takes precedence.",
+          "scope": "machine-overridable"
+        },
+        "cpforge.measureMemory": {
+          "type": "boolean",
+          "default": true,
+          "description": "Measure peak memory of each run (macOS and Linux)."
+        },
+        "cpforge.complexityHint": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show which time complexity fits the problem's constraints, e.g. \"n ≤ 2·10⁵ → O(n log n)\". For problems sent by Competitive Companion, the problem page is read once to find the constraints."
+        },
+        "cpforge.autoCollapseAccepted": {
+          "type": "boolean",
+          "default": true,
+          "description": "Collapse testcases that pass so failing ones stand out."
+        },
+        "cpforge.runOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run all testcases automatically when you save the solution file."
+        },
+        "cpforge.fastCompile": {
+          "type": "boolean",
+          "default": true,
+          "description": "C++ solutions that include <bits/stdc++.h> use a precompiled copy of it, built once per compiler and flags. Compiling a small solution takes a fraction of the time."
+        },
+        "cpforge.parallelTests": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 16,
+          "description": "How many tests run at the same time. 0: half of the CPU cores (at most 4). 1: one at a time. Tests that come close to the time limit are measured again on their own, so times stay accurate."
+        },
+        "cpforge.submitLanguage": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Which language to choose on the submit page, per CP Forge language: a pattern matched against the site's language names, e.g. `{ \"python\": \"PyPy\" }` or `{ \"cpp\": \"G\\\\+\\\\+ ?20\" }`. Without one, the newest C++ (or the language you ran locally) is chosen.",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get started with CP Forge",
+        "description": "Set up this computer, connect your browser and judge your first problem.",
+        "steps": [
+          {
+            "id": "setup",
+            "title": "Set up this computer",
+            "description": "CP Forge finds the compilers you already have and installs the missing ones with your system's package manager: winget on Windows, Homebrew on macOS, apt, dnf, pacman, zypper or apk on Linux.\n[Check and install](command:cpforge.setup)",
+            "media": {
+              "markdown": "media/walkthrough/setup.md"
+            },
+            "completionEvents": [
+              "onContext:cpforge.toolchainReady"
+            ]
+          },
+          {
+            "id": "companion",
+            "title": "Get problems from your browser",
+            "description": "Install Competitive Companion, then click its green + on any problem page: the problem and its samples arrive in VS Code.\n[Chrome, Edge, Brave](https://chromewebstore.google.com/detail/competitive-companion/cjnmckjndlpiamhfimnnjmnckgghkjbl)\n[Firefox](https://addons.mozilla.org/firefox/addon/competitive-companion/)",
+            "media": {
+              "markdown": "media/walkthrough/companion.md"
+            },
+            "completionEvents": [
+              "onLink:https://chromewebstore.google.com/detail/competitive-companion/cjnmckjndlpiamhfimnnjmnckgghkjbl",
+              "onLink:https://addons.mozilla.org/firefox/addon/competitive-companion/"
+            ]
+          },
+          {
+            "id": "first",
+            "title": "Judge your first problem",
+            "description": "No browser extension needed: paste a problem link or ID (like 4A or abc300_a), write your solution and press Ctrl+Alt+R.\n[Import a problem](command:cpforge.importProblem)",
+            "media": {
+              "markdown": "media/walkthrough/first.md"
+            },
+            "completionEvents": [
+              "onCommand:cpforge.runAll"
+            ]
+          },
+          {
+            "id": "library",
+            "title": "Insert a tested algorithm",
+            "description": "Segment trees, DSU, Dijkstra, NTT and 50 more, each tested, inserted with what they need.\n[Insert Algorithm](command:cpforge.insertAlgorithm)",
+            "media": {
+              "markdown": "media/walkthrough/library.md"
+            },
+            "completionEvents": [
+              "onCommand:cpforge.insertAlgorithm"
+            ]
+          },
+          {
+            "id": "submit",
+            "title": "Submit from VS Code (optional)",
+            "description": "The CP Forge Submit browser extension submits on Codeforces, AtCoder and CSES and brings the verdict back to VS Code.\n[How to install it](command:cpforge.browserExtension)",
+            "media": {
+              "markdown": "media/walkthrough/submit.md"
+            },
+            "completionEvents": [
+              "onCommand:cpforge.browserExtension"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node test/smoke.js",
+    "test:sites": "npm run compile && node test/sites-live.js",
+    "package": "npm run compile && vsce package",
+    "test:e2e": "npm run compile && sh test/integration/run.sh",
+    "package:browser": "node -e \"const v=require('./browser/manifest.json').version;const {execSync}=require('child_process');execSync('rm -f ../cp-forge-submit-'+v+'.zip && zip -r -X ../cp-forge-submit-'+v+'.zip . -x \\\\'*.DS_Store\\\\'',{cwd:'browser',stdio:'inherit'})\""
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.4.0"
+  }
+}

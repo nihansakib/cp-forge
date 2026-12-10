@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "CP Forge Submit",
+  "version": "0.5.1",
+  "description": "Submit your solution from the CP Forge VS Code extension in one click: fills in the submit form on Codeforces, AtCoder and CSES, and brings the verdict back to VS Code.",
+  "author": "Nihan Sakib",
+  "homepage_url": "https://nihansakib.com",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "CP Forge Submit",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://codeforces.com/*",
+    "https://atcoder.jp/*",
+    "https://cses.fi/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://codeforces.com/*",
+        "https://atcoder.jp/*",
+        "https://cses.fi/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cp-forge-submit@nihansakib.com",
+      "strict_min_version": "128.0"
+    }
+  }
+}

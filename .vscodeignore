@@ -1,0 +1,23 @@
+.vscode/**
+src/**
+test/**
+node_modules/**
+**/*.map
+tsconfig.json
+*.vsix
+# problems created while trying the extension in this folder
+.cpforge/**
+*.cpp
+*.cc
+*.c
+*.py
+*.java
+*.kt
+*.rs
+*.go
+*.zip
+.github/**
+browser/**
+.gitignore
+docs/**
+CONTRIBUTING.md

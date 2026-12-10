@@ -1,0 +1,53 @@
+# Changelog
+
+## 0.5.0: first public release
+
+**Algorithm library**
+
+- 49 C++ and 13 Python snippets: segment trees, Fenwick trees, DSU, treap, Li Chao tree, persistent segment tree, Mo's algorithm, Dijkstra, SCC, 2-SAT, bridges, LCA, HLD, centroid decomposition, Dinic, min-cost flow, Hopcroft-Karp, KMP, Z, Manacher, suffix array, Aho-Corasick, hashing, modint, combinatorics, sieve, CRT, Miller-Rabin + Pollard rho, NTT, FFT, matrices, Gaussian elimination, XOR basis, geometry, LIS, fast I/O, `dbg`…
+- Inserted by the book button in the panel, *CP Forge: Insert Algorithm…* (Ctrl+Alt+L), or by typing `cpf` in the editor; the code goes after the includes, with what it needs, never twice.
+- Every snippet is tested against a brute force on random cases, and compiles without a warning on GCC and Apple clang.
+
+**Interactive problems, complexity hint**
+
+- Interactive problems are judged: *Create interactor* writes a working interactor from a template, each test's input goes to it, and the conversation is shown line by line. testlib interactors work as they are; a missing flush is pointed out.
+- A one-line complexity hint under the problem name, read from the constraints: `n ≤ 2·10⁵ → O(n log n)` (`cpforge.complexityHint`).
+
+**Testcases**
+
+- Smaller test cards: input and expected output side by side when the panel is wide, a one-line "same as expected" instead of a second copy of an accepted output, text boxes that grow with their content, and a button to fold or unfold every test.
+- A compact result card (score, time and memory on one line), and new colours: a molten-gold main button with azure accents, in the light theme too.
+
+**Automatic setup**
+
+- On a new computer CP Forge finds the compilers (also where winget, MSYS2, python.org, Homebrew, rustup… put them, before `PATH` is updated) and uses them right away.
+- Missing ones are installed in one click with winget, Homebrew / Apple's command line tools, apt, dnf, yum, pacman, zypper or apk, in a terminal; CP Forge notices when they are ready.
+- *CP Forge: Set Up This Computer*, a banner in the panel, a "Get started" walkthrough, and a second look (and a retry) when a run cannot find its compiler.
+- The first start on a computer opens the setup dialog by itself (one click to install). Windows without winget gets Microsoft's App Installer from the Store, and CP Forge goes on by itself once winget is there. Linux installs never stop at a question and work on fresh systems and containers (apt without prompts, `pacman -Syu`, `apk --no-cache`, `zypper --non-interactive`).
+- Settings that hold paths (`cpforge.languages`, `cpforge.cppCompiler`, `cpforge.problemsFolder`, `cpforge.templates`) stay on their computer: Settings Sync does not carry them to your other ones.
+
+**Security**
+
+- The Competitive Companion listener binds to `127.0.0.1` / `::1` only, refuses web page origins and foreign `Host` headers (DNS rebinding), and validates every incoming problem.
+- Restricted Mode: nothing is compiled or run in an untrusted folder, and workspace settings that name commands are ignored until it is trusted.
+- Only `http(s)` links from problem data are opened.
+- Temporary files live in a private folder.
+- Windows reserved names (`CON`, `NUL`, `COM1`…) are never used as file names.
+
+**Windows and Linux**
+
+- Windows: 256 MB stack for C++, Windows crash codes explained (access violation, stack overflow, division by zero…), `python` as the default Python command, Sanitize hidden (MinGW has no AddressSanitizer).
+- Linux: deep recursion works (stack raised to the hard limit before the solution starts).
+- Works in WSL, Remote SSH and Dev Containers (the extension runs where the code is), and in VS Code based editors through Open VSX.
+- CI runs the tests on macOS, Windows and Linux.
+
+**Speed and big tests**
+
+- Homebrew's GNU g++ is used on macOS when installed (`cin` ~30× faster than Apple clang's, pb_ds works).
+- Precompiled `<bits/stdc++.h>`, parallel tests, in-place output comparison (20 MB in ~0.1 s), big tests kept in files of their own, tests added from files.
+
+**Judging and contests**
+
+- Custom checkers (testlib convention), contest view, language picker when a problem arrives.
+- Import by link or ID from Codeforces, AtCoder, CodeChef, CSES, LeetCode (runs locally in C++ and Python), Baekjoon, Toph, Kattis, Timus and yukicoder; more sites open in the browser for Competitive Companion.
+- Submit from VS Code through the CP Forge Submit browser extension (Codeforces, AtCoder, CSES), with the verdict shown in the panel. The browser extension now also runs in Firefox.
