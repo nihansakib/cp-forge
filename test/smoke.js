@@ -355,6 +355,17 @@ async function runJudge(cr, input, expected, extra = {}) {
     await assert.rejects(sites.importProblem('codeforces', '4A', flaky, { retryBlocked: false }), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked');
     assert.strictEqual(calls, -9);
   });
+  await test('the link alone gives the letter and the contest', () => {
+    const g = (u) => JSON.stringify(sites.guessFromUrl(u));
+    assert.strictEqual(g('https://codeforces.com/gym/422752/problem/A?locale=en'), '{"name":"A","group":"Codeforces Gym 422752"}');
+    assert.strictEqual(g('https://codeforces.com/contest/1900/problem/B1'), '{"name":"B1","group":"Codeforces Contest 1900"}');
+    assert.strictEqual(g('https://codeforces.com/problemset/problem/4/A'), '{"name":"A","group":"Codeforces Contest 4"}');
+    assert.strictEqual(g('https://codeforces.com/group/abcDEF/contest/12345/problem/C'), '{"name":"C","group":"Codeforces Group Contest 12345"}');
+    assert.strictEqual(g('https://atcoder.jp/contests/abc300/tasks/abc300_a?lang=en'), '{"name":"A","group":"AtCoder ABC300"}');
+    assert.strictEqual(g('https://cses.fi/problemset/task/1068'), '{"name":"Task 1068","group":"CSES Problem Set"}');
+    assert.strictEqual(sites.guessFromUrl('https://example.com/x'), undefined);
+    assert.strictEqual(sites.guessFromUrl('not a link'), undefined);
+  });
   await test('a page sent back by the browser is read like an import', async () => {
     const html = `<table><tr><th class="left"><a href="/contest/4">Codeforces Beta Round 4 (Div. 2 Only)</a></th></tr></table>
       <div class="problem-statement"><div class="title">A. Watermelon</div>
@@ -1085,7 +1096,7 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.ok(doc.querySelector('.footer [data-act="browserHelp"] .led.idle'), 'footer: browser not connected');
     msg({ type: 'importResult', ok: false, opened: true, site: 'codeforces', action: 'browserHelp', patch: { url: 'https://codeforces.com/gym/422752/problem/A' }, message: 'CP Forge Submit is not connected to VS Code.' });
     assert.strictEqual(doc.querySelector('[data-form="url"]').value, 'https://codeforces.com/gym/422752/problem/A');
-    assert.ok(doc.querySelector('.note [data-act="browserHelp"]'), 'set-up link in the note');
+    assert.ok(doc.querySelector('.note > span > [data-act="browserHelp"]'), 'set-up link inside the text, not a column of its own');
     assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
     msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true, browsers: 1 }, meta, formRequest: { mode: 'create', nonce: 2 } } });
     assert.ok(doc.querySelector('.footer [data-act="browserHelp"] .led.on'), 'footer: browser connected');

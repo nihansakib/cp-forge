@@ -582,7 +582,7 @@
     const browser = site.mode === 'browser';
     const n = form.importNote;
     const more = n && n.action === 'browserHelp' ? ` <a href="#" data-act="browserHelp">Set up CP Forge Submit</a>` : '';
-    const note = n ? `<div class="note ${n.kind === 'ok' ? 'n-AC' : n.kind === 'err' ? 'n-WA' : ''}">${esc(n.text)}${more}</div>` : '';
+    const note = n ? `<div class="note ${n.kind === 'ok' ? 'n-AC' : n.kind === 'err' ? 'n-WA' : ''}"><span>${esc(n.text)}${more}</span></div>` : '';
     const busy = !!form.importing;
     return fgroup(
       'Import from a site',

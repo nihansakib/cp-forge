@@ -1185,8 +1185,8 @@ export class Controller implements vscode.Disposable {
     for (const [t, x] of this.pendingImports) if (Date.now() - x.created > BROWSER_IMPORT_TTL) this.pendingImports.delete(t);
     const pending: PendingImport = { url, site: site.name, created: Date.now() };
     this.pendingImports.set(token, pending);
-    // The link is known already; name and samples follow when the page arrives.
-    const patch = { url: url.split(/[?#]/)[0] };
+    // What the link tells (letter, contest) goes in the form now; the page brings the full name and samples.
+    const patch = { url: url.split(/[?#]/)[0], ...sites.guessFromUrl(url) };
     const installed = !!this.ctx.globalState.get<number>(BROWSER_SEEN_KEY);
     const help = installed ? undefined : 'browserHelp';
     const openTab = async () => {
@@ -1201,7 +1201,7 @@ export class Controller implements vscode.Disposable {
         action: help,
         message: installed
           ? `${site.name} asked for a browser check, so CP Forge could not download it. Opened it in your browser: CP Forge Submit sends it here once it shows, and closes the tab.`
-          : `${site.name} asked for a browser check, and CP Forge Submit is not connected to VS Code, so the problem opened in your browser. With CP Forge Submit (0.5.2 or newer) Import gets such problems by itself, without a tab. For now, click Competitive Companion's green + on the page.`,
+          : `${site.name} shows this problem only to your browser, and CP Forge Submit is not connected, so only the letter and contest are filled in. With CP Forge Submit the full name, limits and samples come by themselves, without a tab. (It opened in your browser for now; Competitive Companion's green + there works too.)`,
       });
       setTimeout(() => {
         if (pending.done || this.pendingImports.get(token) !== pending) return;
@@ -1620,6 +1620,8 @@ export class Controller implements vscode.Disposable {
 
   private async browserExtensionHelp() {
     const dir = this.browserFolder();
+    // "Load unpacked" asks for this folder: it is on the clipboard already, to paste there.
+    await vscode.env.clipboard.writeText(dir);
     const versions = this.server.browserVersions.filter(Boolean);
     const status = this.server.browsers
       ? `Connected to VS Code now${versions.length ? ` (version ${versions.join(', ')})` : ''}.`
@@ -1630,14 +1632,12 @@ export class Controller implements vscode.Disposable {
         modal: true,
         detail:
           `${status}\n\nIt submits your code on Codeforces, AtCoder and CSES and brings the verdict back, and it gets problems for Import when a site asks for a browser check (no tab opens).\n\n` +
-          `To install it in Chrome, Edge or Brave:\n1. Open chrome://extensions and turn on Developer mode.\n2. Click "Load unpacked" and choose this folder:\n${dir}\n\n` +
+          `To install it in Chrome, Edge or Brave (one minute, once):\n1. Open chrome://extensions and turn on Developer mode (top right).\n2. Click "Load unpacked". In the folder window press Cmd+Shift+G (macOS), paste and press Enter: the path is on your clipboard already.\n${dir}\n\n` +
           `Already installed? Click its reload button on that page (after an update it needs 0.5.2 or newer). It works in the browser that opens links from VS Code (your default browser), with your account there.`,
       },
-      'Copy folder path',
       'Open folder',
     );
-    if (a === 'Copy folder path') await vscode.env.clipboard.writeText(dir);
-    else if (a === 'Open folder') await vscode.env.openExternal(vscode.Uri.file(dir));
+    if (a === 'Open folder') await vscode.env.openExternal(vscode.Uri.file(dir));
   }
 
   private async serverHelp() {

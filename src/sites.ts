@@ -918,6 +918,31 @@ export async function importProblem(
 }
 
 /**
+ * What a judge's link alone tells about a problem (its letter and contest), for the form while the
+ * page itself has to come from the browser. Undefined for links it cannot read.
+ */
+export function guessFromUrl(url: string): { name: string; group: string } | undefined {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return undefined;
+  }
+  const p = u.pathname;
+  let m: RegExpMatchArray | null;
+  if (/(^|\.)codeforces\.com$/.test(u.hostname)) {
+    if ((m = p.match(/^\/gym\/(\d+)\/problem\/(\w+)/))) return { name: m[2], group: `Codeforces Gym ${m[1]}` };
+    if ((m = p.match(/^\/group\/\w+\/contest\/(\d+)\/problem\/(\w+)/))) return { name: m[2], group: `Codeforces Group Contest ${m[1]}` };
+    if ((m = p.match(/^\/(?:contest\/(\d+)\/problem|problemset\/problem\/(\d+))\/(\w+)/))) return { name: m[3], group: `Codeforces Contest ${m[1] ?? m[2]}` };
+  }
+  if (u.hostname === 'atcoder.jp' && (m = p.match(/^\/contests\/([\w-]+)\/tasks\/([\w-]+)$/))) {
+    return { name: m[2].split('_').pop()!.toUpperCase(), group: `AtCoder ${m[1].toUpperCase()}` };
+  }
+  if (u.hostname === 'cses.fi' && (m = p.match(/\/task\/(\d+)/))) return { name: `Task ${m[1]}`, group: 'CSES Problem Set' };
+  return undefined;
+}
+
+/**
  * Reads a problem from a page that the user's own browser loaded: when a site shows CP Forge a
  * browser check, Import opens the problem in the browser and the CP Forge Submit extension sends
  * the page back. `url` is the page CP Forge opened (never taken from the browser); the same parser
