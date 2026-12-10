@@ -112,8 +112,9 @@
       // `pending`: the browser is fetching it, so the Import button keeps spinning.
       form.importing = !!m.pending;
       if (m.site) form.data.site = lastSite = m.site;
-      if (m.ok && m.patch) Object.assign(form.data, m.patch);
-      form.importNote = { kind: m.ok ? 'ok' : m.opened || m.pending ? 'info' : 'err', text: m.message };
+      // A patch before the problem arrives holds what is known already (its link).
+      if (m.patch) Object.assign(form.data, m.patch);
+      form.importNote = { kind: m.ok ? 'ok' : m.opened || m.pending ? 'info' : 'err', text: m.message, action: m.action };
       // An imported problem is created right away (in the language chosen in the form) and opens.
       const create = m.ok && m.patch && form.mode === 'create' && !form.busy && String(form.data.name || '').trim();
       if (create) {
@@ -493,11 +494,17 @@
     return html + '</div>';
   }
 
+  /** Whether CP Forge Submit is connected (Import and Submit through the browser); click for setup. */
+  function browserLink(on) {
+    const title = on ? 'CP Forge Submit is connected: Import and Submit work through your browser' : 'CP Forge Submit is not connected. Click to set it up';
+    return `<a href="#" class="blink" data-act="browserHelp" title="${title}"><span class="led ${on ? 'on' : 'idle'}"></span>Browser</a>`;
+  }
+
   function footer() {
     const sv = S.server;
     return `<footer class="footer">${
       sv.listening
-        ? `<span class="led on"></span><span>Companion</span><span class="port">:${Number(sv.port)}</span>`
+        ? `<span class="led on"></span><span>Companion</span><span class="port">:${Number(sv.port)}</span>${browserLink(Number(sv.browsers) > 0)}`
         : `<span class="led off"></span><span class="ferr">${esc(sv.error || 'Not listening')}</span><a href="#" data-act="serverHelp">Fix</a>`
     }<span class="grow"></span><a href="#" data-act="doctor" title="Check compilers and setup">Doctor</a>
       <div class="credit">Created by <a href="#" data-act="openAuthor" title="nihansakib.com">Nihan Sakib</a></div></footer>`;
@@ -574,7 +581,8 @@
     const opt = (s) => `<option value="${esc(s.id)}" ${s.id === site.id ? 'selected' : ''}>${esc(s.name)}</option>`;
     const browser = site.mode === 'browser';
     const n = form.importNote;
-    const note = n ? `<div class="note ${n.kind === 'ok' ? 'n-AC' : n.kind === 'err' ? 'n-WA' : ''}">${esc(n.text)}</div>` : '';
+    const more = n && n.action === 'browserHelp' ? ` <a href="#" data-act="browserHelp">Set up CP Forge Submit</a>` : '';
+    const note = n ? `<div class="note ${n.kind === 'ok' ? 'n-AC' : n.kind === 'err' ? 'n-WA' : ''}">${esc(n.text)}${more}</div>` : '';
     const busy = !!form.importing;
     return fgroup(
       'Import from a site',

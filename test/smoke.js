@@ -437,7 +437,8 @@ async function runJudge(cr, input, expected, extra = {}) {
     const until = async (fn, what, ms = 3000) => {
       for (const t0 = Date.now(); !fn(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() - t0 > ms) throw new Error('timed out: ' + what);
     };
-    const srv = new CompanionServer(() => {}, () => {});
+    let statuses = 0;
+    const srv = new CompanionServer(() => {}, () => statuses++);
     srv.start(27197);
     await until(() => srv.listening || srv.error, 'listening', 5000);
     /** A raw WebSocket client: the handshake, masked frames out, server frames in. */
@@ -495,7 +496,11 @@ async function runJudge(cr, input, expected, extra = {}) {
       const accept = crypto.createHash('sha1').update(c.key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
       assert.ok(c.head.includes(`Sec-WebSocket-Accept: ${accept}`), 'accept key');
       await until(() => srv.browsers === 1, 'connected');
+      const before = statuses;
       c.sock.write(frame(0x1, '{"type":"hello","version":"0.5.2"}'));
+      await until(() => srv.browserVersions[0] === '0.5.2', 'version from hello');
+      assert.ok(statuses > before, 'the panel hears about it');
+      c.sock.write(frame(0x1, '{"type":"alive"}'));
       c.sock.write(frame(0x9, 'beat'));
       await until(() => c.frames.length === 1, 'pong');
       assert.deepStrictEqual(c.frames[0], { op: 0xa, text: 'beat' });
@@ -513,6 +518,11 @@ async function runJudge(cr, input, expected, extra = {}) {
       bad.sock.write(frame(0x1, 'hi', false));
       await until(() => bad.closed && srv.browsers === 0, 'dropped');
       assert.strictEqual(srv.tell({ type: 'import' }), 0);
+      // A browser that just hangs up (no close frame) is gone too.
+      const quit = await open(['Origin: chrome-extension://abcdef']);
+      await until(() => srv.browsers === 1, 'third connected');
+      quit.sock.end();
+      await until(() => srv.browsers === 0, 'hung up');
       // Frames split across reads, and the limits.
       const whole = frame(0x1, 'split');
       assert.strictEqual(readFrame(whole.subarray(0, 4)), undefined);
@@ -1070,6 +1080,15 @@ async function runJudge(cr, input, expected, extra = {}) {
     msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true }, meta, formRequest: { mode: 'create', nonce: 2 } } });
     msg({ type: 'importResult', ok: false, message: 'Codeforces shows no problem at this link.' });
     assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
+    // Without CP Forge Submit: the link is filled in, and the note says how to set it up.
+    const doc = dom.window.document;
+    assert.ok(doc.querySelector('.footer [data-act="browserHelp"] .led.idle'), 'footer: browser not connected');
+    msg({ type: 'importResult', ok: false, opened: true, site: 'codeforces', action: 'browserHelp', patch: { url: 'https://codeforces.com/gym/422752/problem/A' }, message: 'CP Forge Submit is not connected to VS Code.' });
+    assert.strictEqual(doc.querySelector('[data-form="url"]').value, 'https://codeforces.com/gym/422752/problem/A');
+    assert.ok(doc.querySelector('.note [data-act="browserHelp"]'), 'set-up link in the note');
+    assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
+    msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true, browsers: 1 }, meta, formRequest: { mode: 'create', nonce: 2 } } });
+    assert.ok(doc.querySelector('.footer [data-act="browserHelp"] .led.on'), 'footer: browser connected');
     // While the browser fetches it, Import keeps spinning; then the problem is created.
     msg({ type: 'importResult', ok: false, pending: true, site: 'codeforces', message: 'Codeforces asked for a browser check: getting the problem through your browser…' });
     const button = () => dom.window.document.querySelector('[data-act="formImport"]');
@@ -1265,7 +1284,8 @@ async function runJudge(cr, input, expected, extra = {}) {
       const a = answer(url, init);
       return { ok: a.ok !== false, status: a.status || 200, json: async () => a.body || {}, text: async () => a.text || '' };
     };
-    const ctx = { chrome: chromeFake, fetch: fakeFetch, WebSocket: FakeSocket, URL, setInterval: () => 0, clearInterval() {}, module: { exports: {} }, console };
+    const later = (f, ms) => setTimeout(f, ms).unref();
+    const ctx = { chrome: chromeFake, fetch: fakeFetch, WebSocket: FakeSocket, URL, setTimeout: later, setInterval: () => 0, clearInterval() {}, module: { exports: {} }, console };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'browser', 'background.js'), 'utf8'), ctx);
     bg.ctx = ctx;
     bg.ask = (msg, tab) => new Promise((resolve) => bg.listener(msg, tab ? { tab: { id: 7 } } : {}, resolve));
@@ -1353,6 +1373,10 @@ async function runJudge(cr, input, expected, extra = {}) {
     bg.alarm({ name: 'cpforge-link' });
     await new Promise((r) => setTimeout(r, 50));
     assert.strictEqual(bg.sockets.length, 4);
+    // VS Code reloaded: the link comes back within moments, without waiting for the alarm.
+    const n = bg.sockets.length;
+    bg.sockets[n - 1].close();
+    await until(() => bg.sockets.length === n + 1, 'back after a reload', 3000);
     const quiet = loadBackground(() => {
       throw new TypeError('Failed to fetch');
     });

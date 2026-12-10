@@ -41,18 +41,23 @@ export class CompanionServer {
   ) {}
 
   private extra?: http.Server;
-  /** CP Forge Submit keeps a WebSocket open while the browser runs, so VS Code can ask it for pages. */
-  private readonly peers = new Set<Duplex>();
+  /** CP Forge Submit keeps a WebSocket open while the browser runs, so VS Code can ask it for pages (with its version). */
+  private readonly peers = new Map<Duplex, string>();
 
   /** How many browsers (CP Forge Submit) are connected right now. */
   get browsers(): number {
     return this.peers.size;
   }
 
+  /** The versions of CP Forge Submit connected right now ('' until one says hello). */
+  get browserVersions(): string[] {
+    return [...this.peers.values()];
+  }
+
   /** Sends a message to every connected CP Forge Submit; returns how many got it. */
   tell(msg: unknown): number {
     const frame = wsFrame(0x1, Buffer.from(JSON.stringify(msg)));
-    for (const s of this.peers) s.write(frame);
+    for (const s of this.peers.keys()) s.write(frame);
     return this.peers.size;
   }
 
@@ -87,7 +92,7 @@ export class CompanionServer {
   }
 
   stop(): void {
-    for (const s of this.peers) s.destroy();
+    for (const s of this.peers.keys()) s.destroy();
     this.peers.clear();
     this.server?.close();
     this.extra?.close();
@@ -155,10 +160,19 @@ export class CompanionServer {
     }
     const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    this.peers.add(socket);
-    const gone = () => this.peers.delete(socket);
+    this.peers.set(socket, '');
+    this.onStatus();
+    const gone = () => {
+      if (this.peers.delete(socket)) this.onStatus();
+    };
     socket.on('close', gone);
     socket.on('error', gone);
+    // The browser hung up (closed, or its service worker stopped). HTTP sockets stay half open
+    // after that, so this side is closed too, or the browser would still count as connected.
+    socket.on('end', () => {
+      gone();
+      socket.destroy();
+    });
     let buf: Buffer = head;
     const read = (chunk: Buffer) => {
       buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
@@ -177,11 +191,24 @@ export class CompanionServer {
           return;
         }
         if (f.op === 0x9) socket.write(wsFrame(0xa, f.data));
-        // Text frames are the extension's hello and keep-alive: nothing to answer.
+        else if (f.op === 0x1) this.hello(socket, f.data);
       }
     };
     socket.on('data', read);
     if (head.length) read(Buffer.alloc(0));
+  }
+
+  /** Text frames are the extension's hello (with its version) and keep-alives, which need no answer. */
+  private hello(socket: Duplex, data: Buffer): void {
+    try {
+      const m = JSON.parse(data.toString('utf8'));
+      if (m && m.type === 'hello' && typeof m.version === 'string' && this.peers.has(socket)) {
+        this.peers.set(socket, m.version.slice(0, 20));
+        this.onStatus();
+      }
+    } catch {
+      /* a keep-alive */
+    }
   }
 
   private handleRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string): void {

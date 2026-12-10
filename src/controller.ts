@@ -70,6 +70,13 @@ const BROWSER_IMPORT_TTL = 15 * 60 * 1000;
 const BROWSER_IMPORT_SITES = new Set(['codeforces', 'atcoder', 'cses']);
 /** How long CP Forge Submit may take to fetch a page in the background before a tab opens instead. */
 const BROWSER_FETCH_WAIT = 15 * 1000;
+/**
+ * Just after VS Code starts, CP Forge Submit has not found it yet: the browser looks every half
+ * minute (every two seconds right after VS Code went away). Import waits this long for it.
+ */
+const BROWSER_LINK_GRACE = 40 * 1000;
+/** globalState: when CP Forge Submit was last connected (it is installed, with the live link). */
+const BROWSER_SEEN_KEY = 'cpforge.browserSeen';
 
 /** A problem that Import asked the browser for; `done` is its name once it has arrived. */
 interface PendingImport {
@@ -153,6 +160,8 @@ export class Controller implements vscode.Disposable {
   private readonly pendingSubmissions = new Map<string, PendingSubmission>();
   /** Problems Import opened in the browser, by token: their page comes back from CP Forge Submit. */
   private readonly pendingImports = new Map<string, PendingImport>();
+  /** When the listener last started (CP Forge Submit reconnects within moments of it). */
+  private serverStarted = Date.now();
   /** Problems per folder for the contest view (refreshed every few seconds). */
   private readonly contestCache = new Map<string, { at: number; list: { file: string; name: string; group?: string; verdict?: string; receivedAt?: number }[] }>();
   private readonly states = new Map<string, FileState>();
@@ -181,11 +190,17 @@ export class Controller implements vscode.Disposable {
     this.panel = new PanelProvider(ctx.extensionUri, (m) => this.handleMessage(m), () => this.viewState());
     this.server = new CompanionServer(
       (p) => (this.receiveQueue = this.receiveQueue.then(() => this.receiveProblem(p)).catch((e) => this.showError(e))),
-      () => this.refresh(),
+      () => {
+        // Remembered so Import knows CP Forge Submit is installed even while it is not connected.
+        if (this.server.browsers > 0) void this.ctx.globalState.update(BROWSER_SEEN_KEY, Date.now());
+        this.refresh();
+      },
       (method, path, body) => this.submitRoute(method, path, body),
     );
-    this.server.start(cfg().port);
+    this.startServer(cfg().port);
     this.tools = new ToolSetup(ctx, this.output, () => this.refresh());
+    // The browser extension folder keeps its path across updates; refresh it from this version.
+    setTimeout(() => void this.browserFolder(), 3000);
     // Finds the compilers on this computer and offers to install the missing ones (once).
     setTimeout(() => void this.tools.startup(cfg().defaultLanguage).catch(() => undefined), 1500);
 
@@ -206,7 +221,7 @@ export class Controller implements vscode.Disposable {
       // Used by the integration tests: what was found on this computer.
       reg('cpforge._toolStatus', () => this.tools.check(toolsFor(this.tools.os, ['cpp', 'python']))),
       this.tools,
-      reg('cpforge.restartServer', () => this.server.start(cfg().port)),
+      reg('cpforge.restartServer', () => this.startServer(cfg().port)),
       new LibraryUI(ctx, () => cfg().languages.find((l) => l.id === 'cpp')?.compile?.[0]),
       vscode.window.onDidChangeActiveTextEditor((e) => this.onEditor(e)),
       vscode.workspace.onDidSaveTextDocument((d) => {
@@ -216,7 +231,7 @@ export class Controller implements vscode.Disposable {
       }),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.refresh()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('cpforge.port')) this.server.start(cfg().port);
+        if (e.affectsConfiguration('cpforge.port')) this.startServer(cfg().port);
         if (e.affectsConfiguration('cpforge')) this.refresh();
       }),
       this.diagnostics,
@@ -391,7 +406,7 @@ export class Controller implements vscode.Disposable {
 
   private viewState() {
     const c = cfg();
-    const server = { port: this.server.port, listening: this.server.listening, error: this.server.error };
+    const server = { port: this.server.port, listening: this.server.listening, error: this.server.error, browsers: this.server.browsers };
     const file = this.current;
     const common = { server, meta: this.formMeta(), formRequest: this.formRequest };
     if (!file) return { file: null, ...common };
@@ -514,6 +529,8 @@ export class Controller implements vscode.Disposable {
         return this.importProblem(String(m.site ?? ''), String(m.query ?? ''));
       case 'serverHelp':
         return this.serverHelp();
+      case 'browserHelp':
+        return this.browserExtensionHelp();
       case 'doctor':
         return this.doctor();
       case 'setup':
@@ -1168,6 +1185,10 @@ export class Controller implements vscode.Disposable {
     for (const [t, x] of this.pendingImports) if (Date.now() - x.created > BROWSER_IMPORT_TTL) this.pendingImports.delete(t);
     const pending: PendingImport = { url, site: site.name, created: Date.now() };
     this.pendingImports.set(token, pending);
+    // The link is known already; name and samples follow when the page arrives.
+    const patch = { url: url.split(/[?#]/)[0] };
+    const installed = !!this.ctx.globalState.get<number>(BROWSER_SEEN_KEY);
+    const help = installed ? undefined : 'browserHelp';
     const openTab = async () => {
       pending.tab = true;
       // The token travels in the URL fragment, which browsers never send to the site's server.
@@ -1176,29 +1197,49 @@ export class Controller implements vscode.Disposable {
         ok: false,
         opened: true,
         site: site.id,
-        message: `${site.name} asked for a browser check, so CP Forge could not download it. Opened it in your browser: CP Forge Submit sends it here by itself and closes the tab (without that extension, click Competitive Companion's green + on the page).`,
+        patch,
+        action: help,
+        message: installed
+          ? `${site.name} asked for a browser check, so CP Forge could not download it. Opened it in your browser: CP Forge Submit sends it here once it shows, and closes the tab.`
+          : `${site.name} asked for a browser check, and CP Forge Submit is not connected to VS Code, so the problem opened in your browser. With CP Forge Submit (0.5.2 or newer) Import gets such problems by itself, without a tab. For now, click Competitive Companion's green + on the page.`,
       });
       setTimeout(() => {
         if (pending.done || this.pendingImports.get(token) !== pending) return;
         this.importReply({
           ok: false,
           opened: true,
+          action: 'browserHelp',
           message:
-            'Nothing has come back from the browser yet. Install CP Forge Submit (CP Forge: Install the Browser Extension), or reload it on the browser\'s extensions page if it is older than 0.5.2. Or click Competitive Companion\'s green + on the page.',
+            "Nothing has come back from the browser. Is CP Forge Submit 0.5.2 or newer installed in the browser that opened? After an update, click its reload button on the browser's extensions page. Or click Competitive Companion's green + on the page.",
         });
       }, 30000);
     };
+    // Just after VS Code started, an installed CP Forge Submit has not connected yet: give it a moment.
+    if (this.server.browsers === 0 && installed && Date.now() - this.serverStarted < BROWSER_LINK_GRACE) {
+      this.importReply({ ok: false, pending: true, site: site.id, patch, message: `${site.name} asked for a browser check: waiting for CP Forge Submit to connect…` });
+      while (this.server.browsers === 0 && Date.now() - this.serverStarted < BROWSER_LINK_GRACE) await new Promise((r) => setTimeout(r, 250));
+    }
     if (this.server.tell({ type: 'import', token, url }) === 0) {
       await openTab();
       return;
     }
-    this.importReply({ ok: false, pending: true, site: site.id, message: `${site.name} asked for a browser check: getting the problem through your browser…` });
+    this.importReply({ ok: false, pending: true, site: site.id, patch, message: `${site.name} asked for a browser check: getting the problem through your browser…` });
     setTimeout(() => {
       if (!pending.done && !pending.tab && this.pendingImports.get(token) === pending) void openTab();
     }, BROWSER_FETCH_WAIT);
   }
 
-  private importReply(r: { ok: boolean; message: string; site?: string; patch?: Record<string, unknown>; opened?: boolean; open?: boolean; pending?: boolean }) {
+  private importReply(r: {
+    ok: boolean;
+    message: string;
+    site?: string;
+    patch?: Record<string, unknown>;
+    opened?: boolean;
+    open?: boolean;
+    pending?: boolean;
+    /** A link under the message: 'browserHelp' (set up CP Forge Submit). */
+    action?: string;
+  }) {
     this.panel.post({ type: 'importResult', ...r });
   }
 
@@ -1553,16 +1594,44 @@ export class Controller implements vscode.Disposable {
     this.refresh();
   }
 
+  private startServer(port: number) {
+    this.serverStarted = Date.now();
+    this.server.start(port);
+  }
+
+  /**
+   * The folder to load in the browser: a copy in CP Forge's storage, kept up to date from the
+   * installed extension. Its path stays the same across CP Forge updates, while the installed
+   * folder's name has the version in it (a browser would lose an extension loaded from there).
+   */
+  private browserFolder(): string {
+    const src = path.join(this.ctx.extensionPath, 'browser');
+    const dst = path.join(this.ctx.globalStorageUri.fsPath, 'browser');
+    try {
+      if (!sameFiles(src, dst)) {
+        fs.rmSync(dst, { recursive: true, force: true });
+        fs.cpSync(src, dst, { recursive: true });
+      }
+      return dst;
+    } catch {
+      return src;
+    }
+  }
+
   private async browserExtensionHelp() {
-    const dir = path.join(this.ctx.extensionPath, 'browser');
+    const dir = this.browserFolder();
+    const versions = this.server.browserVersions.filter(Boolean);
+    const status = this.server.browsers
+      ? `Connected to VS Code now${versions.length ? ` (version ${versions.join(', ')})` : ''}.`
+      : 'Not connected to VS Code right now.';
     const a = await vscode.window.showInformationMessage(
       'CP Forge Submit browser extension',
       {
         modal: true,
         detail:
-          `Submit fills in and sends the submit form in your browser (Codeforces, AtCoder, CSES) and reports the verdict. To install it in Chrome, Edge or Brave:\n\n` +
-          `1. Open chrome://extensions and turn on Developer mode.\n2. Click "Load unpacked" and choose this folder:\n${dir}\n\n` +
-          `Submissions go to the browser that opens links from VS Code (your default browser), using your logged-in account there.`,
+          `${status}\n\nIt submits your code on Codeforces, AtCoder and CSES and brings the verdict back, and it gets problems for Import when a site asks for a browser check (no tab opens).\n\n` +
+          `To install it in Chrome, Edge or Brave:\n1. Open chrome://extensions and turn on Developer mode.\n2. Click "Load unpacked" and choose this folder:\n${dir}\n\n` +
+          `Already installed? Click its reload button on that page (after an update it needs 0.5.2 or newer). It works in the browser that opens links from VS Code (your default browser), with your account there.`,
       },
       'Copy folder path',
       'Open folder',
@@ -1581,7 +1650,7 @@ export class Controller implements vscode.Disposable {
     );
     if (a === 'Open cph') await vscode.commands.executeCommand('extension.open', 'divyanshuagrawal.competitive-programming-helper');
     else if (a === 'Change port') await vscode.commands.executeCommand('workbench.action.openSettings', 'cpforge.port');
-    else if (a === 'Retry') this.server.start(port);
+    else if (a === 'Retry') this.startServer(port);
   }
 
   // ------------------------------------------------------------------ doctor
@@ -1651,4 +1720,17 @@ function raiseWindow(): void {
   if (process.platform !== 'darwin') return;
   const app = vscode.env.appRoot.replace(/\/Contents\/Resources\/app\/?$/, '');
   if (app.endsWith('.app')) execFile('open', [app], () => undefined);
+}
+
+/** True when every file under `a` is also under `b` with the same bytes (and `b` has no others). */
+function sameFiles(a: string, b: string): boolean {
+  const list = (root: string): string[] =>
+    fs.readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => path.relative(root, path.join(e.parentPath, e.name)))
+      .sort();
+  if (!fs.existsSync(b)) return false;
+  const files = list(a);
+  const other = list(b);
+  return files.length === other.length && files.every((f, i) => f === other[i] && fs.readFileSync(path.join(a, f)).equals(fs.readFileSync(path.join(b, f))));
 }

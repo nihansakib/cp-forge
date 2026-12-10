@@ -192,6 +192,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 const IMPORT_PAGES = { 'codeforces.com': 'problem-statement', 'atcoder.jp': 'task-statement', 'cses.fi': 'Time limit:' };
 let link = null;
 let linking = null;
+/** After VS Code went away (closed or reloaded), it is looked for every 2 s for a minute. */
+let lookUntil = 0;
 
 /** Opens the live link if VS Code is there (one attempt at a time). */
 function connect() {
@@ -218,7 +220,9 @@ async function openLink() {
   }
   link = ws;
   let beat = 0;
+  let opened = false;
   ws.onopen = () => {
+    opened = true;
     ws.send(JSON.stringify({ type: 'hello', version: chrome.runtime.getManifest().version }));
     // A message every 20 s keeps this service worker awake while VS Code is open.
     beat = setInterval(() => ws.readyState === 1 && ws.send('{"type":"alive"}'), 20000);
@@ -235,7 +239,19 @@ async function openLink() {
   ws.onclose = () => {
     clearInterval(beat);
     if (link === ws) link = null;
+    if (opened) lookAgain();
   };
+}
+
+function lookAgain() {
+  lookUntil = Date.now() + 60000;
+  const again = () => {
+    if (link || Date.now() > lookUntil) return;
+    connect().then(() => {
+      if (!link) setTimeout(again, 2000);
+    });
+  };
+  setTimeout(again, 1000);
 }
 
 /** Import in VS Code met a browser check: fetch the page here, or open it when the site insists. */
