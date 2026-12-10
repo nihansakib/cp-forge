@@ -13,41 +13,61 @@ Receive problems from your browser, run them against the sample tests, and see e
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ddc97)](LICENSE)
 ![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-a78bfa)
 
-[**Download**](https://github.com/nihansakib/cp-forge/releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Engineering](#engineering) · [Development](#development)
+[**Download**](https://github.com/nihansakib/cp-forge/releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Architecture](docs/ARCHITECTURE.md) · [Development](#development)
 
-<img src="docs/images/panel.png" width="820" alt="The CP Forge panel in the dark and light themes: a contest strip, the problem with its complexity hint, Run All, and a wrong answer with the wrong line highlighted">
+<img src="docs/images/demo.gif" width="860" alt="CP Forge in VS Code: Run All finds a wrong answer on test 3, the int is changed to long long, and every test passes">
 
 </div>
 
+<table>
+<tr>
+<td width="33%" valign="top"><b>Judge in one keystroke</b><br>Ctrl+Alt+R compiles and runs every test, with the time, the peak memory and the exact line that is wrong.</td>
+<td width="33%" valign="top"><b>Problems from 10+ judges</b><br>Sent by Competitive Companion or pasted as a link: Codeforces, AtCoder, CodeChef, CSES, LeetCode and more.</td>
+<td width="33%" valign="top"><b>Interactive and special judges</b><br>testlib checkers and interactors work as they are, and the conversation is shown line by line.</td>
+</tr>
+<tr>
+<td valign="top"><b>Complexity hint</b><br><code>n ≤ 2·10⁵ → O(n log n)</code>, read from the problem's constraints.</td>
+<td valign="top"><b>62 tested snippets</b><br>From segment trees to NTT, each checked against a brute force and inserted with what it needs.</td>
+<td valign="top"><b>Private by design</b><br>No telemetry, no account, a loopback-only listener, and nothing installed without your click.</td>
+</tr>
+</table>
+
 ## Features
 
-| | CP Forge |
-|---|---|
-| Receive problems from [Competitive Companion](https://github.com/jmerle/competitive-companion) (Codeforces, AtCoder, CodeChef, …) | ✓ |
-| **Import by link or ID** without a browser extension: Codeforces, AtCoder, CodeChef, CSES, LeetCode, Baekjoon, Toph, Kattis, Timus, yukicoder | ✓ |
-| **LeetCode** problems run locally in C++ and Python: the examples call your `Solution` and are judged like any test | ✓ |
-| Run and judge testcases (AC / WA / TLE / RE / MLE / OLE / CE) | ✓ |
-| **Peak memory** for every test, plus MLE against the problem's memory limit | ✓ |
-| **Wrong lines highlighted**, plus missing lines | ✓ |
-| **Debug output (`cerr`) shown separately** from your answer | ✓ |
-| **Compile errors as red squiggles** in the editor | ✓ |
-| **Sanitize mode**: AddressSanitizer + UBSan + STL debug checks, with a readable cause (`vector[] index out of bounds`, `division by zero (at a.cpp:9:14)`) | ✓ |
-| Runtime errors explained (SIGSEGV, SIGFPE, Python/Java exceptions…) | ✓ |
-| Checkers: tokens, tokens ignoring case (`YES` = `yes`), exact lines, floating point with epsilon | ✓ |
-| **Custom checkers** for problems with many correct answers; testlib (Codeforces/Polygon) checkers work as they are | ✓ |
-| **Interactive problems** judged with an interactor, with the whole conversation shown; testlib interactors work as they are | ✓ |
-| **Complexity hint** from the constraints: `n ≤ 2·10⁵ → O(n log n)` | ✓ |
-| **Contest view**: every problem of the contest with its last result, and the time since it began | ✓ |
-| **Parallel tests**: several tests at once; close calls to the time limit are measured again alone | ✓ |
-| Compile cache: unchanged code is not recompiled | ✓ |
-| **GCC on macOS**: uses Homebrew's GNU g++ when installed, like the judges (`cin` ~30× faster than Apple clang's, pb_ds `ordered_set` works) | ✓ |
-| **Big tests**: 20 MB outputs compared in ~0.1 s, a wrong line found in milliseconds, big tests kept in files of their own, tests added straight from files | ✓ |
-| **Fast compile**: a precompiled `<bits/stdc++.h>` (a small solution compiles in ~0.1 s instead of ~0.5 s) | ✓ |
-| macOS: `<bits/stdc++.h>` works on Apple clang, 512 MB stack for deep recursion, first-run delay removed so times are accurate, broken header setups detected and worked around | ✓ |
-| **Submit** from VS Code: runs the tests, then submits in your browser and shows the verdict (Codeforces, AtCoder, CSES) | ✓ |
-| **Algorithm library**: 49 C++ and 13 Python snippets (segment trees, DSU, flows, LCA / HLD, suffix array, NTT, Miller-Rabin, convex hull…), each tested against a brute force, inserted with what they need by a click or by typing `cpf` | ✓ |
-| C++, C, Python, Java, Kotlin, Rust, Go, JavaScript, and any language you configure | ✓ |
-| **Automatic setup** on Windows, macOS and Linux: finds your compilers and installs the missing ones in one click (winget, Homebrew, apt, dnf, pacman…) | ✓ |
+<img src="docs/images/panel.png" width="820" alt="The CP Forge panel in the dark and light themes: a contest strip, the problem with its complexity hint, Run All, and a wrong answer with the wrong line highlighted">
+
+**Judge**
+
+- Verdicts AC / WA / TLE / RE / MLE / OLE / CE, with **peak memory** for every test and MLE against the problem's memory limit
+- **Wrong lines highlighted**, plus missing lines; debug output (`cerr`) shown apart from your answer
+- **Compile errors as red squiggles** in the editor
+- **Sanitize mode**: AddressSanitizer + UBSan + STL debug checks, with a readable cause (`vector[] index out of bounds`, `division by zero (at a.cpp:9:14)`)
+- Runtime errors explained: SIGSEGV, SIGFPE, Windows crash codes, Python and Java exceptions
+- Checkers: tokens, tokens ignoring case (`YES` = `yes`), exact lines, floating point with epsilon
+- **Custom checkers** for problems with many correct answers and **interactive problems** judged with an interactor; testlib (Codeforces / Polygon) checkers and interactors work as they are
+
+**Problems**
+
+- Receive problems from [Competitive Companion](https://github.com/jmerle/competitive-companion) (Codeforces, AtCoder, CodeChef, …), a whole contest at once
+- **Import by link or ID** without a browser extension: Codeforces, AtCoder, CodeChef, CSES, LeetCode, Baekjoon, Toph, Kattis, Timus, yukicoder
+- **LeetCode** problems run locally in C++ and Python: the examples call your `Solution` and are judged like any test
+- **Contest view**: every problem of the contest with its last result, and the time since it began
+- **Complexity hint** from the constraints: `n ≤ 2·10⁵ → O(n log n)`
+- **Submit** from VS Code: runs the tests, submits in your browser and shows the verdict (Codeforces, AtCoder, CSES)
+
+**Speed**
+
+- **Parallel tests**: several tests at once; close calls to the time limit are measured again alone
+- Compile cache, and a **precompiled `<bits/stdc++.h>`**: a small solution compiles in ~0.1 s instead of ~0.5 s
+- **Big tests**: 20 MB outputs compared in ~0.1 s, a wrong line found in milliseconds, big tests kept in files of their own, tests added straight from files
+- **GCC on macOS**: uses Homebrew's GNU g++ when installed, like the judges (`cin` ~30× faster than Apple clang's, pb_ds `ordered_set` works)
+- macOS: `<bits/stdc++.h>` works on Apple clang, 512 MB stack for deep recursion, first-run delay removed so times are accurate
+
+**Languages and setup**
+
+- C++, C, Python, Java, Kotlin, Rust, Go, JavaScript, and any language you configure
+- **Automatic setup** on Windows, macOS and Linux: finds your compilers and installs the missing ones in one click (winget, Homebrew, apt, dnf, pacman…)
+- **Algorithm library**: 49 C++ and 13 Python snippets (segment trees, DSU, flows, LCA / HLD, suffix array, NTT, Miller-Rabin, convex hull…), inserted by a click or by typing `cpf`
 
 ## Quick start
 
@@ -251,7 +271,7 @@ CP Forge runs wherever desktop VS Code runs. It needs the compilers of the langu
 **Remote and other editors**
 
 - **WSL, Remote SSH, Dev Containers**: CP Forge runs on the remote machine, next to your code and its compilers. Competitive Companion reaches it through VS Code's port forwarding: if port 27121 does not appear in the **Ports** view by itself, forward it there. Import by link works without it.
-- **VSCodium, Cursor, Windsurf** and other VS Code based editors install it from [Open VSX](https://open-vsx.org).
+- **VSCodium, Cursor, Windsurf** and other VS Code based editors install the same `.vsix` (Extensions view → **⋯** → **Install from VSIX…**).
 - Browser-only VS Code (vscode.dev) is not supported: it cannot run compilers.
 
 **Browser extension** (CP Forge Submit): Chrome, Edge, Brave, Opera, Vivaldi (version 121 or newer) and Firefox 128 or newer.
@@ -273,7 +293,7 @@ Found a security problem? Please report it privately through <https://nihansakib
 
 ## Engineering
 
-What is under the hood, for the curious:
+What is under the hood, for the curious (the full tour, with a diagram, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
 
 - **TypeScript, no runtime dependencies.** About 6,000 lines in `src/` (21 modules), plus a dependency-free webview UI (`media/panel.js`, `panel.css`) and a small browser extension for submitting (`browser/`). Nothing is downloaded at run time.
 - **A real judge.** Programs run in their own process group with a hard time limit, an output limit and peak memory measured through `/usr/bin/time` (macOS / Linux); Windows crash codes and Unix signals are translated into readable causes; outputs of tens of megabytes are compared in place in about 0.1 s.
@@ -311,3 +331,13 @@ Press **F5** in VS Code to start an Extension Development Host with CP Forge loa
 | `resources/library/`, `test/library/` | The snippets (one file each, metadata in the first comment lines) and their brute-force tests |
 | `media/panel.js`, `media/panel.css` | Sidebar UI |
 | `browser/` | The CP Forge Submit browser extension: fills in submit forms, follows verdicts |
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+
+If CP Forge saves you time in a contest, a star helps other competitive programmers find it.
+
+## License
+
+[MIT](LICENSE) © Nihan Sakib

@@ -1,6 +1,6 @@
 # Contributing to CP Forge
 
-Thanks for helping. Bug reports, site parsers that broke, new algorithm snippets and fixes are all welcome.
+Thanks for helping. Bug reports, site parsers that broke, new algorithm snippets and fixes are all welcome. Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Set up
 
@@ -24,7 +24,7 @@ Both must pass. CI runs `npm test` on Windows, macOS and Linux.
 
 ## Where things are
 
-The [Development section of the README](README.md#development) maps every file. In short:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how a problem flows through the modules, and the [Development section of the README](README.md#development) maps every file. In short:
 
 - `src/`: the extension (TypeScript, no runtime dependencies; please keep it that way)
 - `media/panel.js`, `media/panel.css`: the sidebar UI

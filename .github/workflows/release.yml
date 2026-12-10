@@ -1,14 +1,15 @@
 name: Release
 
-# Publishing a GitHub release builds the extension and attaches the .vsix and the browser
-# extension zip to it.
+# Publishing a GitHub release builds the extension, attaches the .vsix and the browser extension
+# zip to it, and publishes the .vsix to the VS Code Marketplace and Open VSX when their tokens are
+# set (repository secrets VSCE_PAT and OVSX_PAT; without them those steps are skipped).
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to attach the files to (e.g. v0.5.0)
+        description: Release tag to build and publish (e.g. v0.5.0)
         required: true
 
 permissions:
@@ -17,8 +18,12 @@ permissions:
 jobs:
   assets:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -30,5 +35,23 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload "$TAG" *.vsix cp-forge-submit-*.zip --clobber
+
+      - name: Check which stores have a token
+        id: stores
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          echo "marketplace=${VSCE_PAT:+yes}" >> "$GITHUB_OUTPUT"
+          echo "openvsx=${OVSX_PAT:+yes}" >> "$GITHUB_OUTPUT"
+      - name: Publish to the VS Code Marketplace
+        if: steps.stores.outputs.marketplace == 'yes'
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --packagePath cp-forge-*.vsix
+      - name: Publish to Open VSX
+        if: steps.stores.outputs.openvsx == 'yes'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes ovsx publish cp-forge-*.vsix
