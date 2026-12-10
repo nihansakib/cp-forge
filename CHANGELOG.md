@@ -5,6 +5,7 @@
 - **Import creates the problem right away**: paste a link, click Import, and the file opens with its samples, in the language chosen in the form. Change details later with the settings icon.
 - **Import always gets the problem, without leaving VS Code**: when Codeforces (or AtCoder, CSES) asks for a browser check, or only shows a private gym to signed-in users, the CP Forge Submit extension (0.5.2) gets the page in the background with your browser's own sign-in, and the problem is created. No tab opens. If the site wants its check done by hand, the page opens; once the problem shows, it comes to VS Code, the tab closes and VS Code comes back. Without the extension, Import asks again twice and then opens the page for Competitive Companion. The check itself is never answered or worked around.
 - The panel's footer shows whether CP Forge Submit is connected (**Browser**, green when it is). Click it to set the extension up. When the extension is not there, Import says so and fills in what the link tells (the problem's letter, its contest and the link). The folder to load in the browser now keeps its place across CP Forge updates.
+- Codeforces pages in Russian (the account's language, or a gym's) now give their time and memory limits too.
 - A Codeforces link with no problem behind it (a gym or contest that does not exist) now says so, instead of creating an empty problem named after another contest.
 
 ## 0.5.1

@@ -377,6 +377,24 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(p.timeLimit, 1000);
     assert.deepStrictEqual(p.tests, [{ input: '8\n', output: 'YES\n' }]);
     await assert.rejects(sites.importFromPage('https://codeforces.com/contest/4/problem/A?locale=en', '<p>Just a moment...</p>'), sites.ImportError);
+    // A page in Russian (the account's language) reads the same.
+    const ru = `<table><tr><th class="left"><a href="/gym/422752">Beginners Contest</a></th></tr></table>
+      <div class="problem-statement"><div class="header"><div class="title">B. Перестановка</div>
+      <div class="time-limit"><div class="property-title">ограничение по времени на тест</div>2 секунды</div>
+      <div class="memory-limit"><div class="property-title">ограничение по памяти на тест</div>256 мегабайт</div></div>
+      <div class="sample-test"><div class="input"><div class="title">входные данные</div><pre>6
+5 4 5 6 1 3
+</pre></div>
+      <div class="output"><div class="title">выходные данные</div><pre>3
+</pre></div>
+      <div class="input"><div class="title">входные данные</div><pre>4
+3 2 4 1
+</pre></div>
+      <div class="output"><div class="title">выходные данные</div><pre>2
+</pre></div></div></div>`;
+    const r = await sites.importFromPage('https://codeforces.com/gym/422752/problem/B', ru);
+    assert.deepStrictEqual([r.name, r.group, r.timeLimit, r.memoryLimit], ['B. Перестановка', 'Beginners Contest', 2000, 256]);
+    assert.deepStrictEqual(r.tests, [{ input: '6\n5 4 5 6 1 3\n', output: '3\n' }, { input: '4\n3 2 4 1\n', output: '2\n' }]);
   });
   await test('blocked and browser-only sites ask to open the browser', async () => {
     const blocked = fakeGet({ 'https://codeforces.com/': { status: 403, body: '<title>Just a moment...</title>' } });

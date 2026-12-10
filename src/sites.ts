@@ -311,9 +311,10 @@ export const parsers = {
     return {
       name: title ? inlineText(title) : '',
       group: inlineText(first(html, /<th class="left"[^>]*>\s*<a[^>]*href="[^"]*\/(?:contest|gym)\/\d+"[^>]*>([\s\S]*?)<\/a>/) ?? '') || 'Codeforces',
-      timeLimit: seconds(first(body, /time limit per test<\/div>\s*([\d.]+)\s*seconds?/i)),
-      memoryLimit: megabytes(first(body, /memory limit per test<\/div>\s*(\d+)\s*megabytes?/i)),
-      interactive: /<div class="section-title">\s*Interaction\s*<\/div>/i.test(body),
+      // By the boxes' classes, so a page in Russian (the account's language, or a gym's) reads the same.
+      timeLimit: seconds(first(body, /class="time-limit"><div class="property-title">[\s\S]*?<\/div>\s*([\d.]+)/) ?? first(body, /time limit per test<\/div>\s*([\d.]+)\s*seconds?/i)),
+      memoryLimit: megabytes(first(body, /class="memory-limit"><div class="property-title">[\s\S]*?<\/div>\s*(\d+)/) ?? first(body, /memory limit per test<\/div>\s*(\d+)\s*megabytes?/i)),
+      interactive: /<div class="section-title">\s*(?:Interaction|Протокол взаимодействия)\s*<\/div>/i.test(body),
       tests: zip(
         all(body, /<div class="input">[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/gi),
         all(body, /<div class="output">[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/gi),
