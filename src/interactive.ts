@@ -126,13 +126,19 @@ export async function runInteractive(solCmd: string[], interactorCmd: string[], 
       send(sc, d);
     });
     // One side closing its output is end of input for the other.
-    sc?.stdout?.on('end', () => ic?.stdin?.end());
+    let solOutputClosed = false;
+    sc?.stdout?.on('end', () => {
+      solOutputClosed = true;
+      ic?.stdin?.end();
+    });
     ic?.stdout?.on('end', () => sc?.stdin?.end());
 
     const interR = interP.then((r) => {
       interDone = true;
       if (!solDone) {
-        interactorFirst = true;
+        // On Windows a killed solution's pipes close a little before its exit is reported; an
+        // interactor that ended because the solution's output closed did not finish first.
+        if (!solOutputClosed) interactorFirst = true;
         sc?.stdin?.end();
         grace = setTimeout(() => {
           if (!solDone && sc) {

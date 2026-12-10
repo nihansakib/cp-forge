@@ -113,7 +113,7 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(r.verdict, 'AC', JSON.stringify(r));
     if (canMeasureMemory) assert.ok(r.memKB > 0, 'memory measured');
     assert.ok(r.timeMs < (isWin ? 1000 : 200), `first run should be fast after warm-up, got ${r.timeMs} ms`);
-    assert.strictEqual(r.stderr.trim(), 'dbg 1\ndbg 3');
+    assert.strictEqual(r.stderr.replace(/\r\n/g, '\n').trim(), 'dbg 1\ndbg 3'); // Windows writes \r\n
     console.log(`      ${r.timeMs} ms, ${r.memKB ? (r.memKB / 1024).toFixed(1) + ' MB' : 'memory not measured here'}`);
   });
   await test('WA with line diff', async () => {
@@ -719,7 +719,7 @@ async function runJudge(cr, input, expected, extra = {}) {
     const second = await compile(f, cpp, opts);
     assert.ok(second.ok, second.output);
     const r = await runProcess(second.prepared.runCmd, { input: '', timeoutMs: 5000 });
-    assert.strictEqual(r.stdout, '2\n');
+    assert.strictEqual(r.stdout.replace(/\r\n/g, '\n'), '2\n');
     console.log(`      plain ${Math.round(plain.timeMs)} ms, with the precompiled header ${Math.round(second.timeMs)} ms`);
     if (process.platform === 'darwin') assert.ok(second.timeMs < plain.timeMs, 'faster than a plain compile');
     // A damaged precompiled header: compiling still works (plainly) and it is rebuilt later.
