@@ -175,9 +175,10 @@ async function runJudge(cr, input, expected, extra = {}) {
   await test('python AC and traceback on error', async () => {
     const f = write('p.py', 'n=int(input())\nprint(n*2)\n');
     const cr = await compile(f, py, { storageDir, sanitize: false });
-    let r = await runJudge(cr, '21\n', '42');
-    assert.strictEqual(r.verdict, 'AC');
-    r = await runJudge(cr, 'abc\n', '42');
+    // Generous limit: Python's first start on a cold Windows machine can take over a second.
+    let r = await runJudge(cr, '21\n', '42', { timeLimit: 5000 });
+    assert.strictEqual(r.verdict, 'AC', r.message);
+    r = await runJudge(cr, 'abc\n', '42', { timeLimit: 5000 });
     assert.strictEqual(r.verdict, 'RE');
     assert.match(r.message, /ValueError/);
   });
@@ -1235,7 +1236,7 @@ int main() { long long n; cin >> n; long long lo = 1, hi = n;
   });
   await test('interactive: Python, wrong answers, crashes and too many queries', async () => {
     const pyOk = write('guess.py', 'n = int(input())\nlo, hi = 1, n\nwhile lo < hi:\n    m = (lo + hi) // 2\n    print("?", m, flush=True)\n    r = input()\n    if r == "=":\n        lo = hi = m\n        break\n    if r == "<":\n        hi = m - 1\n    else:\n        lo = m + 1\nprint("!", lo, flush=True)\n');
-    assert.strictEqual((await play([py.run[0], pyOk], '50 7\n')).verdict, 'AC');
+    assert.strictEqual((await play([py.run[0], pyOk], '50 7\n', { timeLimit: 5000 })).verdict, 'AC');
     const wrong = await build('guess_wrong.cpp', '#include <bits/stdc++.h>\nint main() { long long n; std::cin >> n; std::cout << "! 7" << std::endl; }\n');
     const w = await play(wrong.prepared.runCmd, '100 42\n');
     assert.strictEqual(w.verdict, 'WA');
