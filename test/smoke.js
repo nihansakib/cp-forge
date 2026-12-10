@@ -1057,7 +1057,8 @@ async function runJudge(cr, input, expected, extra = {}) {
   });
   await test('browser extension: a missing form and a login redirect are reported, not ignored', async () => {
     const empty = fakePage(`https://codeforces.com/contest/71/submit#cpforge=${TOKEN}:27121`, '<p>Please log in</p>', { fetch: () => ({ ok: true, sub }) });
-    await until(() => empty.sent.some((m) => m.type === 'report'), 'manual report');
+    // The page gives up on the form after 8 s; leave room for a slow machine.
+    await until(() => empty.sent.some((m) => m.type === 'report'), 'manual report', 15000);
     const r = empty.sent.find((m) => m.type === 'report').report;
     assert.strictEqual(r.status, 'manual');
     assert.match(r.message, /submit form was not found/);
