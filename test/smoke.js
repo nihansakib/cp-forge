@@ -729,7 +729,7 @@ async function runJudge(cr, input, expected, extra = {}) {
     fs.writeFileSync(f, src(6));
     const third = await compile(f, cpp, opts);
     assert.ok(third.ok, third.output);
-    assert.strictEqual((await runProcess(third.prepared.runCmd, { input: '', timeoutMs: 5000 })).stdout, '2\n');
+    assert.strictEqual((await runProcess(third.prepared.runCmd, { input: '', timeoutMs: 5000 })).stdout.replace(/\r\n/g, '\n'), '2\n');
   });
 
   console.log('\nLeetCode');
