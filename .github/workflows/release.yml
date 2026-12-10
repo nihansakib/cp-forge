@@ -1,8 +1,12 @@
 name: Release
 
-# Publishing a GitHub release builds the extension, attaches the .vsix and the browser extension
-# zip to it, and publishes the .vsix to the VS Code Marketplace and Open VSX when their tokens are
-# set (repository secrets VSCE_PAT and OVSX_PAT; without them those steps are skipped).
+# Publishing a GitHub release builds the extension and attaches the .vsix and the browser extension
+# zip to it. It also publishes the .vsix:
+# - to the VS Code Marketplace with Trusted Publishing (OIDC, no token) when the repository variable
+#   PUBLISH_MARKETPLACE is "true" and the publisher has a Trusted Publishing policy for this
+#   repository and release.yml;
+# - to Open VSX when the repository secret OVSX_PAT is set.
+# A version that is already published is skipped.
 on:
   release:
     types: [published]
@@ -14,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # Marketplace Trusted Publishing
 
 jobs:
   assets:
@@ -37,19 +42,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" *.vsix cp-forge-submit-*.zip --clobber
 
-      - name: Check which stores have a token
+      - name: Publish to the VS Code Marketplace
+        if: vars.PUBLISH_MARKETPLACE == 'true'
+        run: npx --yes @vscode/vsce@4 publish --oidc --skip-duplicate --packagePath cp-forge-*.vsix
+      - name: Check for an Open VSX token
         id: stores
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          echo "marketplace=${VSCE_PAT:+yes}" >> "$GITHUB_OUTPUT"
-          echo "openvsx=${OVSX_PAT:+yes}" >> "$GITHUB_OUTPUT"
-      - name: Publish to the VS Code Marketplace
-        if: steps.stores.outputs.marketplace == 'yes'
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath cp-forge-*.vsix
+        run: echo "openvsx=${OVSX_PAT:+yes}" >> "$GITHUB_OUTPUT"
       - name: Publish to Open VSX
         if: steps.stores.outputs.openvsx == 'yes'
         env:
@@ -57,4 +57,4 @@ jobs:
         run: |
           # The namespace is created on the first publish; afterwards this just says it exists.
           npx --yes ovsx create-namespace cpforge || true
-          npx --yes ovsx publish cp-forge-*.vsix
+          npx --yes ovsx publish cp-forge-*.vsix --skip-duplicate
