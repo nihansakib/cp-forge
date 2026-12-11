@@ -31,6 +31,8 @@ Include the version, your operating system, and the steps to reproduce. You will
 - CP Forge reads what comes back with the same parser as Import, only for the link it asked for.
 - The check is never answered or worked around: the page is the one the user's own browser loaded, with its own sign-in.
 
+**Sending problems from the browser**: `/cpforge/page` takes a problem page that the user sent with CP Forge Submit's button, popup or shortcut. It is held to the listener's rules (no web pages, no DNS rebinding). It takes only `https://` links on Codeforces, AtCoder and CSES, and reads the page with the same parser as Import, which never downloads anything else. Nothing is sent without the user's click.
+
 **Submitting**: each submission gets a random 128-bit token that expires after 30 minutes, and the submission routes refuse web pages just like the rest of the listener. The browser extension fills in the form in the user's own logged-in tab and never reads passwords or cookies. It only talks to `127.0.0.1` and the judge sites listed in its manifest.
 
 **Workspace Trust**: in Restricted Mode CP Forge compiles and runs nothing, and the workspace settings that name commands or paths (`cpforge.languages`, `cpforge.cppCompiler`, `cpforge.templates`, `cpforge.problemsFolder`, `cpforge.runOnSave`, `cpforge.submitLanguage`, `cpforge.parallelTests`) are ignored until the folder is trusted.

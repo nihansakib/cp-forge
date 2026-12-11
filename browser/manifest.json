@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CP Forge Submit",
-  "version": "0.5.2",
-  "description": "Submits from CP Forge in VS Code and brings the verdict back; gets problems for Import when a judge asks for a browser check.",
+  "version": "0.6.0",
+  "description": "Sends problems from Codeforces, AtCoder and CSES to CP Forge in VS Code, even private gyms; submits and brings the verdict back.",
   "author": "Nihan Sakib",
   "homepage_url": "https://nihansakib.com",
   "icons": {
@@ -17,6 +17,17 @@
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
+    }
+  },
+  "commands": {
+    "send-problem": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Send this problem to VS Code"
+    },
+    "send-contest": {
+      "description": "Send every problem of this contest to VS Code"
     }
   },
   "permissions": [

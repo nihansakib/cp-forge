@@ -10,12 +10,22 @@
   <img src="icons/icon48.png" alt="" width="32" height="32">
   <div>
     <h1>CP Forge Submit</h1>
-    <p class="sub">Submits from VS Code and brings the verdict back</p>
+    <p class="sub">Sends problems to VS Code, submits, brings the verdict back</p>
   </div>
 </header>
 
 <section class="card" id="conn">
   <span class="dot"></span><span id="conn-text">Checking VS Code…</span>
+</section>
+
+<section class="card" id="page" hidden>
+  <div class="label">This page</div>
+  <div class="ptitle" id="page-title"></div>
+  <div class="actions">
+    <button id="send-problem" class="primary" hidden>Send to VS Code</button>
+    <button id="send-contest" hidden>Whole contest</button>
+  </div>
+  <div class="meta" id="page-hint"></div>
 </section>
 
 <section class="card" id="last" hidden>
@@ -26,16 +36,17 @@
 </section>
 
 <section class="card how">
-  <div class="label">How to submit</div>
+  <div class="label">How it works</div>
   <ol>
     <li>Log in to Codeforces, AtCoder or CSES here.</li>
-    <li>In VS Code, click <b>Submit</b> in the CP Forge panel.</li>
-    <li>This tab fills in the form, submits, and the verdict appears in VS Code.</li>
+    <li><b>Get a problem:</b> click <b>Send to VS Code</b> on its page (or <span id="key">Alt+Shift+F</span>), or paste its link into Import in VS Code. Private gyms work too.</li>
+    <li><b>Submit:</b> click <b>Submit</b> in the CP Forge panel; the verdict comes back to VS Code.</li>
   </ol>
 </section>
 
 <details>
   <summary>Settings</summary>
+  <label class="check"><input id="show-button" type="checkbox"> Show the Send button on problem pages</label>
   <label>CP Forge port in VS Code <input id="port" type="number" min="1" max="65535"></label>
   <p class="hint">Only change it if you changed <code>cpforge.port</code> in VS Code.</p>
 </details>

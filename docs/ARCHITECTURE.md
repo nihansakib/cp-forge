@@ -82,7 +82,9 @@ flowchart LR
 - The CP Forge Submit extension keeps a WebSocket open to `companion.ts` (`/cpforge/ws`). Over it, CP Forge sends the link and a one-time token.
 - The extension fetches the page in the background with the browser's sign-in and checks, and posts it back. If the site insists on a check, it opens the page with the token in the URL fragment, and the content script sends it once it shows.
 - `sites.ts` reads the page with the same parser as a direct import.
-- Without the extension, Import asks again twice and opens the page for Competitive Companion. Submitting fills in the form in the user's own logged-in tab; CP Forge never sees passwords or cookies.
+- Without the extension, Import asks again twice and opens the page for Competitive Companion.
+
+The same parser reads problems the user sends from the browser: CP Forge Submit's **Send to VS Code** button posts the page to `/cpforge/page`, and the controller creates it like a problem from Competitive Companion. Submitting fills in the form in the user's own logged-in tab; CP Forge never sees passwords or cookies.
 
 **Security model.** The listener binds only to loopback, rejects requests that carry a web page `Origin` and requests whose `Host` is not local (DNS rebinding). Each submission has a random 128-bit token that expires after 30 minutes. In an untrusted workspace nothing is compiled or run, and settings that name commands are ignored. See [SECURITY.md](../SECURITY.md).
 

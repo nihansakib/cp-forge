@@ -1,4 +1,5 @@
-// CP Forge Submit popup: is VS Code reachable, and how did the last submission go.
+// CP Forge Submit popup: is VS Code reachable, send this page's problem (or its contest), and how
+// did the last submission go.
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -48,11 +49,47 @@
       return;
     }
     $('port').value = r.port;
+    $('show-button').checked = !r.hideButton;
+    if (r.shortcut) $('key').textContent = r.shortcut;
+    showPage(r.connected);
     $('conn').className = `card ${r.connected ? 'ok' : 'bad'}`;
     $('conn-text').textContent = r.connected
       ? `Connected to VS Code (CP Forge ${r.version || ''}, port ${r.port})`.replace('  ', ' ')
       : `VS Code is not reachable on port ${r.port}. Open VS Code with CP Forge.`;
     showLast(r.last);
+  });
+
+  /** "This page": a problem or a contest the content script recognises in the active tab. */
+  function showPage(connected) {
+    chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+      if (!tab || tab.id === undefined) return;
+      chrome.tabs.sendMessage(tab.id, { type: 'cpforge-info' }, (info) => {
+        if (chrome.runtime.lastError || !info || !info.kind) return;
+        $('page').hidden = false;
+        $('page-title').textContent = info.title || '';
+        const problem = $('send-problem');
+        const contest = $('send-contest');
+        problem.hidden = info.kind !== 'problem';
+        contest.hidden = !info.contest;
+        if (info.kind === 'contest') {
+          contest.textContent = info.count ? `Send all ${info.count} problems` : 'Send all problems';
+          contest.className = 'primary';
+        }
+        if (!connected) {
+          $('page-hint').textContent = 'Open VS Code with CP Forge first.';
+          problem.disabled = contest.disabled = true;
+        }
+        const go = (what) => {
+          chrome.tabs.sendMessage(tab.id, { type: 'cpforge-send', what }, () => window.close());
+        };
+        problem.onclick = () => go('problem');
+        contest.onclick = () => go('contest');
+      });
+    });
+  }
+
+  $('show-button').addEventListener('change', () => {
+    chrome.runtime.sendMessage({ type: 'set-hide-button', hide: !$('show-button').checked });
   });
 
   $('port').addEventListener('change', () => {

@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { CheckOptions } from './checker';
-import { CompanionProblem, CompanionServer } from './companion';
+import { cleanProblem, CompanionProblem, CompanionServer } from './companion';
 import { compile, CompileResult, macHeaderInfo, warmUp } from './compiler';
 import { fitsFor, prettyBound } from './complexity';
 import { checkerTemplate, runChecker } from './customchecker';
@@ -160,6 +160,8 @@ export class Controller implements vscode.Disposable {
   private readonly pendingSubmissions = new Map<string, PendingSubmission>();
   /** Problems Import opened in the browser, by token: their page comes back from CP Forge Submit. */
   private readonly pendingImports = new Map<string, PendingImport>();
+  /** The last batch of problems sent from the browser that brought VS Code to the front. */
+  private raisedFor?: string;
   /** When the listener last started (CP Forge Submit reconnects within moments of it). */
   private serverStarted = Date.now();
   /** Problems per folder for the contest view (refreshed every few seconds). */
@@ -1545,6 +1547,32 @@ export class Controller implements vscode.Disposable {
         this.importReply({ ok: false, open: true, message: `The page your browser sent could not be read: ${message}` });
         return { status: 422, body: { error: message } };
       }
+    }
+    // A problem page the user sent from the browser (CP Forge Submit's button, popup or shortcut).
+    if (method === 'POST' && route === '/cpforge/page') {
+      const b = (body ?? {}) as Record<string, unknown>;
+      const url = typeof b.url === 'string' ? webUrl(b.url) : undefined;
+      const site = url ? sites.siteForHost(new URL(url).hostname) : undefined;
+      if (!url || !site || !BROWSER_IMPORT_SITES.has(site.id)) return { status: 400, body: { error: 'Only Codeforces, AtCoder and CSES problem pages can be sent.' } };
+      if (typeof b.html !== 'string' || !b.html) return { status: 400, body: { error: 'The page was empty.' } };
+      let p: sites.ImportedProblem;
+      try {
+        p = await sites.importFromPage(url, b.html);
+      } catch (e) {
+        return { status: 422, body: { error: e instanceof Error ? e.message : String(e) } };
+      }
+      const cp = cleanProblem({ name: p.name, group: p.group, url: p.url, interactive: p.interactive, timeLimit: p.timeLimit, memoryLimit: p.memoryLimit, tests: p.tests, batch: b.batch });
+      if (!cp) return { status: 422, body: { error: 'No problem was found on this page.' } };
+      this.hints.set(p.url, p.complexity ? { name: p.complexity.name, bound: p.complexity.bound } : null);
+      // Created like a problem from Competitive Companion: the language is asked once per contest.
+      this.receiveQueue = this.receiveQueue.then(() => this.receiveProblem(cp)).catch((e) => this.showError(e));
+      // The user is in the browser and wants to code: VS Code comes to the front (once per contest).
+      const batch = cp.batch?.id ?? `one:${p.url}`;
+      if (this.raisedFor !== batch) {
+        this.raisedFor = batch;
+        raiseWindow();
+      }
+      return { status: 200, body: { ok: true, name: p.name } };
     }
     // The browser extension's popup: is VS Code there?
     if (method === 'GET' && route === '/cpforge/ping') {

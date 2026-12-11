@@ -98,6 +98,31 @@ async function handleTab(msg, tabId) {
       await badge(tabId, '✓', '#1e8e5a');
       return { name: r.name };
     }
+    case 'page': {
+      // A problem the user sent from its page (button, popup or shortcut): VS Code reads it with its own parser.
+      const { port = DEFAULT_PORT } = await chrome.storage.local.get('port');
+      const r = await cpforge(port, '/cpforge/page', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: msg.url, html: msg.html, batch: msg.batch }),
+      });
+      await badge(tabId, '✓', '#1e8e5a');
+      return { name: r.name };
+    }
+    case 'status': {
+      // Whether the page should offer "Send to VS Code".
+      const { port = DEFAULT_PORT, hideButton = false } = await chrome.storage.local.get(['port', 'hideButton']);
+      let connected = !!link && link.readyState === 1;
+      if (!connected) {
+        try {
+          connected = (await fetch(`http://127.0.0.1:${port}/cpforge/ping`)).ok;
+        } catch {
+          /* VS Code is closed */
+        }
+        if (connected) void connect();
+      }
+      return { connected, hideButton };
+    }
     case 'closeTab':
       // Only asked by a page that was opened for Import, once VS Code has the problem.
       await chrome.tabs.remove(tabId).catch(() => {});
@@ -143,7 +168,7 @@ async function handleTab(msg, tabId) {
 async function handlePopup(msg) {
   switch (msg.type) {
     case 'popup-status': {
-      const { port = DEFAULT_PORT, last = null } = await chrome.storage.local.get(['port', 'last']);
+      const { port = DEFAULT_PORT, last = null, hideButton = false } = await chrome.storage.local.get(['port', 'last', 'hideButton']);
       let connected = false;
       let version = '';
       try {
@@ -153,8 +178,13 @@ async function handlePopup(msg) {
       } catch {
         /* not reachable */
       }
-      return { port, connected, version, last };
+      const commands = chrome.commands && chrome.commands.getAll ? await chrome.commands.getAll() : [];
+      const shortcut = (commands.find((c) => c.name === 'send-problem') || {}).shortcut || '';
+      return { port, connected, version, last, hideButton, shortcut };
     }
+    case 'set-hide-button':
+      await chrome.storage.local.set({ hideButton: !!msg.hide });
+      return {};
     case 'set-port': {
       const port = Number(msg.port);
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Not a port number.');
@@ -284,6 +314,16 @@ async function importJob(job, port) {
   const tab = await chrome.tabs.create({ url: `${url.href}#cpforge-import=${token}:${port}`, active: true });
   if (tab && tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   await post({ tab: true });
+}
+
+// Keyboard shortcuts (chrome://extensions/shortcuts): send this problem, or its whole contest.
+if (chrome.commands && chrome.commands.onCommand) {
+  chrome.commands.onCommand.addListener(async (command) => {
+    const what = { 'send-problem': 'problem', 'send-contest': 'contest' }[command];
+    if (!what) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab && tab.id !== undefined) chrome.tabs.sendMessage(tab.id, { type: 'cpforge-send', what }).catch(() => {});
+  });
 }
 
 // The link opens when the browser starts, and VS Code is looked for every half minute while it is closed.

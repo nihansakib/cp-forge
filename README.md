@@ -129,6 +129,14 @@ Click **Submit to Codeforces** (or AtCoder, CSES…) under **Run All**, or run *
 
 **Install the browser extension once** (Chrome, Edge, Brave): open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that *CP Forge: Install the Browser Extension* shows (or click **Browser** at the bottom of the panel). That folder keeps its place when CP Forge updates. After an update, click the extension's reload button on `chrome://extensions`. Links from VS Code must open in that browser, so it should be your default browser. The dot next to **Browser** at the bottom of the panel turns green while the extension is connected. `npm run package:browser` builds `cp-forge-submit-<version>.zip` for the Chrome Web Store.
 
+**Send problems from the browser.** On a Codeforces, AtCoder or CSES problem page, the extension shows a **Send to VS Code** button (bottom right, while VS Code is open). It sends the problem with its name, limits and samples, in whatever language the page is in, and VS Code opens it like a problem from Competitive Companion.
+
+- **Whole contest**: sends every problem of the contest, one page after another. VS Code asks for the language once.
+- On a contest's problem list, the button reads **Send all N problems**.
+- The same buttons are in the extension's popup, and **Alt+Shift+F** sends the problem from the keyboard (change it on `chrome://extensions/shortcuts`).
+- Pages are read with your browser's own sign-in, so private gyms and group contests work.
+- The button can be turned off in the popup's settings.
+
 It also brings problems back from the browser when a site asks CP Forge for a browser check (see [Import from a site](#import-from-a-site)). Its toolbar icon shows the verdict of the submission in that tab (`…` while judging, then `AC`, `WA`, `TLE`…), and its popup says whether VS Code is reachable and how the last submission went. It waits for submit pages that build their form late, and follows the verdict as the page updates it.
 
 | Site | Submit | Verdict in VS Code |

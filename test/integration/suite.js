@@ -319,5 +319,36 @@ exports.run = async function () {
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A.cpp.json'), 'utf8')).url, 'https://atcoder.jp/contests/abc001/tasks/abc001_1');
   log('letter-only names: another problem gets its own file (A_2.cpp), the same one reuses it; links are cleaned');
 
+  // Problems sent from their page in the browser (CP Forge Submit's button): one, then a whole contest.
+  const page = (body, origin = 'chrome-extension://cpforge') =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/cpforge/page', headers: { 'Content-Type': 'application/json', Origin: origin } }, (res) => {
+        let t = '';
+        res.on('data', (c) => (t += c));
+        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(t || '{}') }));
+      });
+      req.on('error', reject);
+      req.end(JSON.stringify(body));
+    });
+  const cfPage = (letter, title, input) =>
+    `<table><tr><th class="left"><a href="/gym/422752">Beginners Contest</a></th></tr></table><div class="problem-statement"><div class="header"><div class="title">${letter}. ${title}</div>` +
+    `<div class="time-limit"><div class="property-title">ограничение по времени на тест</div>1 секунда</div><div class="memory-limit"><div class="property-title">ограничение по памяти на тест</div>256 мегабайт</div></div>` +
+    `<div class="input"><pre>${input}</pre></div><div class="output"><pre>3</pre></div></div>`;
+  let r = await page({ url: 'https://codeforces.com/gym/422752/problem/B', html: cfPage('B', 'Димаш и его работа', '6\n5 4 5 6 1 3') });
+  assert.deepStrictEqual([r.status, r.body.name], [200, 'B. Димаш и его работа']);
+  await until(() => api.viewState().fileName === 'B_Dimash_i_ego_rabota.cpp', 'sent problem created');
+  s = api.viewState();
+  assert.deepStrictEqual([s.problem.group, s.problem.timeLimit, s.problem.memoryLimit, s.problem.tests[0].input], ['Beginners Contest', 1000, 256, '6\n5 4 5 6 1 3\n']);
+  const batch = { id: 'e2e-contest', size: 2 };
+  await page({ url: 'https://codeforces.com/gym/422752/problem/C', html: cfPage('C', 'Первая', '1'), batch });
+  await page({ url: 'https://codeforces.com/gym/422752/problem/D', html: cfPage('D', 'Вторая', '2'), batch });
+  await until(() => fs.existsSync(path.join(ws, 'C_Pervaya.cpp')) && fs.existsSync(path.join(ws, 'D_Vtoraya.cpp')), 'whole contest created');
+  // Not from a web page, not another site, not a page without a problem.
+  assert.strictEqual((await page({ url: 'https://codeforces.com/gym/422752/problem/E', html: cfPage('E', 'x', '1') }, 'https://evil.example')).status, 403);
+  assert.strictEqual((await page({ url: 'https://example.com/problem/1', html: '<p>x</p>' })).status, 400);
+  r = await page({ url: 'https://codeforces.com/gym/422752/problem/F', html: '<p>Just a moment...</p>' });
+  assert.strictEqual(r.status, 422);
+  log('problems sent from the browser: one (Russian page, limits read), a whole contest, and the refusals');
+
   log('ALL E2E CHECKS PASSED');
 };

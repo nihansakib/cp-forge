@@ -4,6 +4,9 @@
 // It also brings problems back: when a site shows CP Forge a browser check, Import opens the
 // problem with "#cpforge-import=<token>:<port>" and this script sends the page to VS Code.
 //
+// And it sends problems on request: a "Send to VS Code" button on problem pages (and the popup, or
+// Alt+Shift+F) sends this problem, or every problem of its contest, with this browser's sign-in.
+//
 // VS Code opens the submit page with "#cpforge=<token>:<port>". This script fetches the code for
 // that token, fills in the form and clicks Submit. The site then shows its submissions page, where
 // this script (running again on the new page) reads the verdict until judging is over.
@@ -98,7 +101,51 @@
 
   const JUDGING = /running|in queue|queued|testing|compiling|judging|pending|waiting|^wj$|^wr$|^\d+\s*\/\s*\d+$/i;
 
-  const exported = { parseMarker, parseImportMarker, pickOption, LANGS, CSES_OPTIONS, JUDGING };
+  /**
+   * What a judge page is, from its address: a problem ('problem') or a list of a contest's problems
+   * ('contest'), with the address of that list (`contest`, null when there is none), else null.
+   */
+  function pageKind(href) {
+    let u;
+    try {
+      u = new URL(href);
+    } catch (e) {
+      return null;
+    }
+    const p = u.pathname.replace(/\/+$/, '');
+    let m;
+    if (/(^|\.)codeforces\.com$/.test(u.hostname)) {
+      const round = '(\\/(?:contest|gym)\\/\\d+|\\/group\\/\\w+\\/contest\\/\\d+)';
+      if ((m = p.match(new RegExp(`^${round}\\/problem\\/(\\w+)$`)))) return { site: 'codeforces', kind: 'problem', contest: u.origin + m[1] };
+      if ((m = p.match(/^\/problemset\/problem\/(\d+)\/(\w+)$/))) return { site: 'codeforces', kind: 'problem', contest: `${u.origin}/contest/${m[1]}` };
+      if ((m = p.match(new RegExp(`^${round}$`)))) return { site: 'codeforces', kind: 'contest', contest: u.origin + m[1] };
+    }
+    if (u.hostname === 'atcoder.jp') {
+      if ((m = p.match(/^(\/contests\/[\w-]+)\/tasks\/[\w-]+$/))) return { site: 'atcoder', kind: 'problem', contest: `${u.origin}${m[1]}/tasks` };
+      if ((m = p.match(/^(\/contests\/[\w-]+)\/tasks$/))) return { site: 'atcoder', kind: 'contest', contest: `${u.origin}${m[1]}/tasks` };
+    }
+    if (u.hostname === 'cses.fi' && /^\/problemset\/task\/\d+$/.test(p)) return { site: 'cses', kind: 'problem', contest: null };
+    return null;
+  }
+
+  /** The problems of `contest` among a page's links, in page order, each once (at most 50). */
+  function problemLinks(contest, hrefs) {
+    const out = [];
+    for (const h of hrefs) {
+      let u;
+      try {
+        u = new URL(h, contest);
+      } catch (e) {
+        continue;
+      }
+      const k = pageKind(u.origin + u.pathname);
+      const clean = u.origin + u.pathname.replace(/\/+$/, '');
+      if (k && k.kind === 'problem' && k.contest === contest && !out.includes(clean)) out.push(clean);
+    }
+    return out.slice(0, 50);
+  }
+
+  const exported = { parseMarker, parseImportMarker, pickOption, pageKind, problemLinks, LANGS, CSES_OPTIONS, JUDGING };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = exported;
     return;
@@ -505,8 +552,146 @@
     }
   }
 
+  // ------------------------------------------------------------------ send to VS Code
+
+  /** Text that only a site's problem pages have (as the site sends them). */
+  const MARK = { codeforces: 'problem-statement', atcoder: 'task-statement', cses: 'Time limit:' };
+
+  /** A problem page as the site sends it (with its formulas' TeX), from this browser with its sign-in. */
+  async function problemHtml(site, url) {
+    let r;
+    try {
+      r = await fetch(url, { credentials: 'include' });
+    } catch (e) {
+      throw new Error(`${site.name} could not be reached.`);
+    }
+    const text = await r.text();
+    if (r.ok && text.includes(MARK[site.id])) return text;
+    throw new Error(r.status === 404 ? 'no such problem' : `${site.name} did not show the problem (a check? open it once in this browser)`);
+  }
+
+  let sending = false;
+
+  /** Sends this page's problem, or every problem of its contest, to VS Code. */
+  async function sendToVsCode(site, what) {
+    const info = pageKind(location.href);
+    if (!info) throw new Error('This page is not a problem or a contest.');
+    if (sending) return;
+    sending = true;
+    try {
+      if (what === 'contest' || info.kind === 'contest') {
+        if (!info.contest) throw new Error(`${site.name} problems have no contest to send.`);
+        await sendContest(site, info.contest);
+        return;
+      }
+      if (!site.statement()) throw new Error('The problem has not appeared on this page yet.');
+      banner('Sending this problem to VS Code…');
+      const url = location.href.split('#')[0];
+      let html;
+      try {
+        html = await problemHtml(site, url);
+      } catch (e) {
+        html = document.documentElement.outerHTML; // the page as shown works too
+      }
+      const r = await send('page', { url, html });
+      if (!r || !r.ok) throw new Error((r && r.error) || 'Could not reach VS Code.');
+      banner(`"${r.name}" is in VS Code now.`, 'ok');
+    } finally {
+      sending = false;
+    }
+  }
+
+  async function sendContest(site, contest) {
+    banner('Finding the problems of this contest…');
+    const hrefs = (root) => [...root.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+    let links = pageKind(location.href).kind === 'contest' ? problemLinks(contest, hrefs(document)) : [];
+    if (!links.length) {
+      const r = await fetch(contest, { credentials: 'include' }).catch(() => null);
+      const text = r && r.ok ? await r.text() : '';
+      links = problemLinks(contest, hrefs(new DOMParser().parseFromString(text, 'text/html')));
+    }
+    if (!links.length) throw new Error(`No problems were found on the contest page. If ${site.name} shows a check there, open the contest once in this browser.`);
+    const batch = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, size: links.length };
+    const failed = [];
+    for (let i = 0; i < links.length; i++) {
+      const letter = links[i].split('/').pop();
+      banner(`Sending ${i + 1} of ${links.length} to VS Code… (${letter})`);
+      try {
+        const r = await send('page', { url: links[i], html: await problemHtml(site, links[i]), batch });
+        if (!r || !r.ok) throw new Error((r && r.error) || 'Could not reach VS Code.');
+      } catch (e) {
+        failed.push(`${letter}: ${(e && e.message) || e}`);
+        if (/reach VS Code/.test(String(e && e.message))) break;
+      }
+      if (i + 1 < links.length) await sleep(350); // one page after another, gently
+    }
+    const sent = links.length - failed.length;
+    if (!failed.length) banner(`All ${links.length} problems are in VS Code.`, 'ok');
+    else banner(`${sent} of ${links.length} problems are in VS Code. Not sent:\n${failed.join('\n')}`, 'error');
+  }
+
+  /** The "Send to VS Code" button, bottom right, while VS Code is open (it can be turned off in the popup). */
+  async function launcher(site) {
+    const info = pageKind(location.href);
+    if (!info || document.getElementById('cpforge-launcher')) return;
+    const st = await send('status');
+    if (!st || !st.ok || !st.connected || st.hideButton) return;
+    if (info.kind === 'problem' && !(await waitFor(site.statement, 10000))) return;
+    const count = info.kind === 'contest' ? problemLinks(info.contest, [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))).length : 0;
+    if (info.kind === 'contest' && !count) return;
+    const host = document.createElement('div');
+    host.id = 'cpforge-launcher';
+    Object.assign(host.style, { position: 'fixed', right: '16px', bottom: '16px', zIndex: '2147483646' });
+    const root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    const main = info.kind === 'contest' ? `Send all ${count} problems` : 'Send to VS Code';
+    root.innerHTML = `<style>
+      .bar { display: flex; gap: 1px; border-radius: 999px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.28); font: 600 12.5px/1 system-ui, -apple-system, Segoe UI, sans-serif; }
+      button { all: unset; cursor: pointer; padding: 9px 13px; color: #fff; background: #5b4bd6; display: flex; align-items: center; gap: 7px; }
+      button:hover { background: #4a3bc4; }
+      button.alt { background: #3d3399; font-weight: 500; }
+      button.alt:hover { background: #2f2780; }
+      button[disabled] { opacity: .6; cursor: default; }
+      svg { width: 14px; height: 14px; }
+    </style>
+    <div class="bar" role="group" aria-label="CP Forge">
+      <button class="main" title="Send to CP Forge in VS Code (Alt+Shift+F)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V3M4 7l4-4 4 4M3 13h10"/></svg><span></span></button>
+      ${info.kind === 'problem' && info.contest ? '<button class="alt" title="Send every problem of this contest to VS Code">Whole contest</button>' : ''}
+    </div>`;
+    root.querySelector('.main span').textContent = main;
+    const buttons = [...root.querySelectorAll('button')];
+    const run = (what) => {
+      buttons.forEach((b) => (b.disabled = true));
+      sendToVsCode(site, what)
+        .catch((e) => banner((e && e.message) || String(e), 'error'))
+        .finally(() => buttons.forEach((b) => (b.disabled = false)));
+    };
+    root.querySelector('.main').addEventListener('click', () => run(info.kind));
+    const alt = root.querySelector('.alt');
+    if (alt) alt.addEventListener('click', () => run('contest'));
+    document.documentElement.appendChild(host);
+  }
+
   const site = SITES.find((s) => s.host.test(location.hostname));
   if (site) {
+    // A page opened by VS Code (submitting, or importing) has its own job; others get the button.
+    const opened = /#cpforge/.test(location.href);
     start(site).catch((e) => banner(`Something went wrong: ${(e && e.message) || e}`, 'error'));
+    if (!opened) launcher(site).catch(() => {});
+    // The popup and the keyboard shortcut ask through the background script.
+    chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+      if (msg && msg.type === 'cpforge-info') {
+        const info = pageKind(location.href);
+        const title = clean((site.statement() && document.querySelector('.problem-statement .title, #task-statement h2, h1')?.textContent) || document.title);
+        const count = info && info.kind === 'contest' ? problemLinks(info.contest, [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))).length : 0;
+        reply(info ? { ...info, title: title.slice(0, 120), count } : null);
+        return false;
+      }
+      if (msg && msg.type === 'cpforge-send') {
+        sendToVsCode(site, msg.what).catch((e) => banner((e && e.message) || String(e), 'error'));
+        reply({ ok: true });
+        return false;
+      }
+      return false;
+    });
   }
 })();

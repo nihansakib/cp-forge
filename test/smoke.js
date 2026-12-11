@@ -1113,6 +1113,18 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(content.pickOption(cses, content.LANGS.cses.python).text, 'Python3');
     assert.strictEqual(content.pickOption(opts(['C++11', 'C++17', 'C++20']), content.CSES_OPTIONS.cpp).text, 'C++20');
     assert.strictEqual(content.pickOption(opts(['Brainfuck']), content.LANGS.codeforces.cpp), null);
+    // Which pages offer "Send to VS Code", and where their contest's problems are listed.
+    const k = (u) => content.pageKind(u);
+    assert.deepStrictEqual(k('https://codeforces.com/gym/422752/problem/A?locale=en'), { site: 'codeforces', kind: 'problem', contest: 'https://codeforces.com/gym/422752' });
+    assert.deepStrictEqual(k('https://codeforces.com/problemset/problem/4/A'), { site: 'codeforces', kind: 'problem', contest: 'https://codeforces.com/contest/4' });
+    assert.deepStrictEqual(k('https://codeforces.com/group/abcDEF/contest/12345/'), { site: 'codeforces', kind: 'contest', contest: 'https://codeforces.com/group/abcDEF/contest/12345' });
+    assert.deepStrictEqual(k('https://atcoder.jp/contests/abc300/tasks/abc300_a'), { site: 'atcoder', kind: 'problem', contest: 'https://atcoder.jp/contests/abc300/tasks' });
+    assert.deepStrictEqual(k('https://cses.fi/problemset/task/1068'), { site: 'cses', kind: 'problem', contest: null });
+    for (const u of ['https://codeforces.com/contest/1900/submit', 'https://codeforces.com/', 'https://atcoder.jp/contests/abc300', 'https://cses.fi/problemset/', 'nonsense']) assert.strictEqual(k(u), null, u);
+    assert.deepStrictEqual(
+      content.problemLinks('https://codeforces.com/gym/422752', ['/gym/422752/problem/A', '/gym/422752/problem/A', '/gym/422752/problem/B?locale=ru', '/gym/422753/problem/C', '/gym/422752/submit', 'https://codeforces.com/gym/422752/problem/C', 'javascript:alert(1)']),
+      ['https://codeforces.com/gym/422752/problem/A', 'https://codeforces.com/gym/422752/problem/B', 'https://codeforces.com/gym/422752/problem/C'],
+    );
   });
 
   /**
@@ -1121,19 +1133,23 @@ async function runJudge(cr, input, expected, extra = {}) {
    */
   const { JSDOM } = require('jsdom');
   const contentSrc = fs.readFileSync(path.join(__dirname, '..', 'browser', 'content.js'), 'utf8');
-  const fakePage = (url, html, answers) => {
+  const fakePage = (url, html, answers, fetchPage) => {
     const dom = new JSDOM(`<!doctype html><html><body>${html}</body></html>`, { url, runScripts: 'outside-only', pretendToBeVisual: true });
     const sent = [];
+    const listeners = [];
     dom.window.chrome = {
       runtime: {
         sendMessage: async (m) => {
           sent.push(m);
           return answers[m.type] ? answers[m.type](m) : { ok: true };
         },
+        onMessage: { addListener: (f) => listeners.push(f) },
       },
     };
+    if (fetchPage) dom.window.fetch = fetchPage;
     dom.window.eval(contentSrc);
-    return { dom, sent, doc: dom.window.document };
+    const ask = (msg) => new Promise((resolve) => listeners.forEach((f) => f(msg, {}, resolve)));
+    return { dom, sent, doc: dom.window.document, ask };
   };
   const until = async (fn, what, ms = 8000) => {
     const t0 = Date.now();
@@ -1219,6 +1235,55 @@ async function runJudge(cr, input, expected, extra = {}) {
     await new Promise((r) => setTimeout(r, 300));
     assert.ok(!plain.sent.some((x) => x.type === 'import'));
     plain.dom.window.close();
+  });
+  await test('browser extension: "Send to VS Code" sends this problem from its page', async () => {
+    const statement = '<div class="problem-statement"><div class="title">B. Димаш и его работа</div><div class="input"><pre>6</pre></div></div>';
+    const page = fakePage('https://codeforces.com/gym/422752/problem/B', statement, { status: () => ({ ok: true, connected: true }), page: () => ({ ok: true, name: 'B. Димаш и его работа' }) });
+    await until(() => page.doc.getElementById('cpforge-launcher'), 'button shown while VS Code is open');
+    const root = page.doc.getElementById('cpforge-launcher').shadowRoot;
+    assert.strictEqual(root.querySelector('.main').textContent.trim(), 'Send to VS Code');
+    assert.ok(root.querySelector('.alt'), 'whole contest offered');
+    root.querySelector('.main').click();
+    await until(() => page.sent.some((m) => m.type === 'page'), 'page sent');
+    const m = page.sent.find((x) => x.type === 'page');
+    assert.strictEqual(m.url, 'https://codeforces.com/gym/422752/problem/B');
+    assert.ok(m.html.includes('problem-statement') && !m.batch);
+    await until(() => /is in VS Code now/.test(page.doc.getElementById('cpforge-banner')?.textContent || ''), 'banner');
+    // The popup sees the page.
+    const info = await page.ask({ type: 'cpforge-info' });
+    assert.deepStrictEqual([info.kind, info.contest, info.title], ['problem', 'https://codeforces.com/gym/422752', 'B. Димаш и его работа']);
+    page.dom.window.close();
+    // No button while VS Code is closed, or when it is turned off; pages VS Code opened have their own job.
+    for (const [status, url] of [[{ ok: true, connected: false }, 'https://codeforces.com/contest/4/problem/A'], [{ ok: true, connected: true, hideButton: true }, 'https://codeforces.com/contest/4/problem/A'], [{ ok: true, connected: true }, `https://codeforces.com/contest/4/problem/A#cpforge-import=${TOKEN}:27121`]]) {
+      const p = fakePage(url, statement, { status: () => status, import: () => ({ ok: true, name: 'x' }) });
+      await new Promise((r) => setTimeout(r, 300));
+      assert.ok(!p.doc.getElementById('cpforge-launcher'), JSON.stringify(status) + url);
+      p.dom.window.close();
+    }
+  });
+  await test('browser extension: a whole contest goes to VS Code, one problem after another', async () => {
+    const links = '<table class="problems"><tr><td><a href="/gym/422752/problem/A">A</a></td><td><a href="/gym/422752/problem/A">Binur</a></td></tr><tr><td><a href="/gym/422752/problem/B">B</a></td></tr><tr><td><a href="/gym/422752/problem/C">C</a></td></tr></table><a href="/gym/422752/submit">Submit</a>';
+    const fetched = [];
+    const fetchPage = async (url) => {
+      fetched.push(url);
+      const letter = String(url).split('/').pop();
+      return { ok: letter !== 'C', status: letter === 'C' ? 403 : 200, text: async () => (letter === 'C' ? 'Just a moment...' : `<div class="problem-statement"><div class="title">${letter}. Task</div></div>`) };
+    };
+    const page = fakePage('https://codeforces.com/gym/422752', links, { status: () => ({ ok: true, connected: true }), page: (m) => ({ ok: true, name: m.url.split('/').pop() }) }, fetchPage);
+    await until(() => page.doc.getElementById('cpforge-launcher'), 'button on the contest page');
+    const root = page.doc.getElementById('cpforge-launcher').shadowRoot;
+    assert.strictEqual(root.querySelector('.main').textContent.trim(), 'Send all 3 problems');
+    const info = await page.ask({ type: 'cpforge-info' });
+    assert.deepStrictEqual([info.kind, info.count], ['contest', 3]);
+    root.querySelector('.main').click();
+    await until(() => /of 3 problems are in VS Code/.test(page.doc.getElementById('cpforge-banner')?.textContent || ''), 'contest sent', 6000);
+    const pages = page.sent.filter((x) => x.type === 'page');
+    assert.deepStrictEqual(pages.map((x) => x.url), ['https://codeforces.com/gym/422752/problem/A', 'https://codeforces.com/gym/422752/problem/B']);
+    assert.ok(pages.every((x) => x.batch && x.batch.size === 3 && x.batch.id === pages[0].batch.id), 'one batch: the language is asked once');
+    assert.deepStrictEqual(fetched, ['https://codeforces.com/gym/422752/problem/A', 'https://codeforces.com/gym/422752/problem/B', 'https://codeforces.com/gym/422752/problem/C']);
+    // The one the site held back is named, with the reason.
+    assert.match(page.doc.getElementById('cpforge-banner').textContent, /2 of 3 problems.*\n.*C: Codeforces did not show the problem/s);
+    page.dom.window.close();
   });
   await test('browser extension on Codeforces: fills in the form, submits, reports the verdict', async () => {
     const page = fakePage(
@@ -1327,7 +1392,7 @@ async function runJudge(cr, input, expected, extra = {}) {
       set: async (o) => Object.assign(store[name], o),
       remove: async (k) => delete store[name][k],
     });
-    const bg = { listener: null, badges: [], fetched: [], sockets: [], alarms: [], tabs: [], removed: [], focused: [], alarm: null };
+    const bg = { listener: null, badges: [], fetched: [], sockets: [], alarms: [], tabs: [], removed: [], focused: [], alarm: null, toTabs: [], command: null };
     const chromeFake = {
       storage: { local: area('local'), session: area('session') },
       runtime: {
@@ -1340,7 +1405,10 @@ async function runJudge(cr, input, expected, extra = {}) {
         onRemoved: { addListener() {} },
         create: async (o) => (bg.tabs.push(o), { id: 9, windowId: 3 }),
         remove: async (id) => bg.removed.push(id),
+        query: async () => [{ id: 5 }],
+        sendMessage: async (id, m) => (bg.toTabs.push([id, m]), { ok: true }),
       },
+      commands: { getAll: async () => [{ name: 'send-problem', shortcut: '⌥⇧F' }], onCommand: { addListener: (f) => (bg.command = f) } },
       windows: { update: async (id, o) => bg.focused.push([id, o.focused]) },
       alarms: { get: async () => undefined, create: (name, o) => bg.alarms.push([name, o.periodInMinutes]), onAlarm: { addListener: (f) => (bg.alarm = f) } },
       action: { setBadgeText: async (o) => bg.badges.push(o.text), setBadgeBackgroundColor: async () => {} },
@@ -1405,6 +1473,20 @@ async function runJudge(cr, input, expected, extra = {}) {
     // A page opened for Import closes itself once VS Code has the problem.
     assert.strictEqual((await ask({ type: 'closeTab' }, true)).ok, true);
     assert.deepStrictEqual(bg.removed, [7]);
+    // A problem sent from its page goes to VS Code's page route, with its batch.
+    const sent = await ask({ type: 'page', url: 'https://codeforces.com/gym/1/problem/A', html: '<div class="problem-statement"></div>', batch: { id: 'b1', size: 2 } }, true);
+    assert.strictEqual(sent.ok, true);
+    const [purl, pmethod, pbody] = fetched[fetched.length - 1];
+    assert.deepStrictEqual([purl, pmethod, JSON.parse(pbody).batch], ['http://127.0.0.1:27121/cpforge/page', 'POST', { id: 'b1', size: 2 }]);
+    // The page's button: shown while VS Code answers, unless turned off in the popup.
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(await ask({ type: 'status' }, true))), { ok: true, connected: true, hideButton: false });
+    await ask({ type: 'set-hide-button', hide: true }, false);
+    assert.strictEqual((await ask({ type: 'status' }, true)).hideButton, true);
+    const pop = await ask({ type: 'popup-status' }, false);
+    assert.deepStrictEqual([pop.hideButton, pop.shortcut], [true, '⌥⇧F']);
+    // The keyboard shortcut asks the active tab to send its problem.
+    await bg.command('send-problem');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(bg.toTabs)), [[5, { type: 'cpforge-send', what: 'problem' }]]);
   });
   await test('browser extension: the live link gets a problem for Import without a tab, or opens one for a check', async () => {
     let page = { text: '<div class="problem-statement"><div class="title">A. Binur isn\'t stupid</div></div>' };
