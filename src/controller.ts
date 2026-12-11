@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { CheckOptions } from './checker';
 import { cleanProblem, CompanionProblem, CompanionServer } from './companion';
-import { compile, CompileResult, macHeaderInfo, warmUp } from './compiler';
+import { compile, CompileResult, macHeaderInfo, prewarm, warmUp } from './compiler';
 import { fitsFor, prettyBound } from './complexity';
 import { checkerTemplate, runChecker } from './customchecker';
 import { interactiveVerdict, interactorTemplate, runInteractive } from './interactive';
@@ -148,6 +148,7 @@ function cfg() {
     runOnSave: c.get<boolean>('runOnSave', false),
     askLanguage: c.get<boolean>('askLanguage', true),
     fastCompile: c.get<boolean>('fastCompile', true),
+    compileAhead: c.get<boolean>('compileAhead', true),
     parallelTests: c.get<number>('parallelTests', 0),
     submitLanguage: c.get<Record<string, string>>('submitLanguage', {}),
     complexityHint: c.get<boolean>('complexityHint', true),
@@ -185,6 +186,9 @@ export class Controller implements vscode.Disposable {
   /** Problems whose page was already read for the hint in this session. */
   private readonly hintTried = new Set<string>();
   private refreshTimer?: NodeJS.Timeout;
+  /** The build ahead of a Run (cpforge.compileAhead): its timer, and the file being compiled. */
+  private aheadTimer?: NodeJS.Timeout;
+  private ahead?: { file: string; stop: AbortController };
   /** Asks the panel to open the problem form (nonce makes each request unique). */
   private formRequest?: { mode: 'create' | 'edit'; nonce: number; focus?: string };
 
@@ -205,6 +209,8 @@ export class Controller implements vscode.Disposable {
     setTimeout(() => void this.browserFolder(), 3000);
     // Finds the compilers on this computer and offers to install the missing ones (once).
     setTimeout(() => void this.tools.startup(cfg().defaultLanguage).catch(() => undefined), 1500);
+    // C++ ready before the first Run: header checks and the precompiled <bits/stdc++.h>.
+    setTimeout(() => void this.prewarmCpp(), 6000);
 
     const reg = (id: string, fn: (...a: any[]) => any) => vscode.commands.registerCommand(id, fn);
     this.disposables.push(
@@ -227,6 +233,7 @@ export class Controller implements vscode.Disposable {
       new LibraryUI(ctx, () => cfg().languages.find((l) => l.id === 'cpp')?.compile?.[0]),
       vscode.window.onDidChangeActiveTextEditor((e) => this.onEditor(e)),
       vscode.workspace.onDidSaveTextDocument((d) => {
+        if (d.uri.scheme === 'file') this.compileAhead(d.uri.fsPath, 300);
         if (cfg().runOnSave && vscode.workspace.isTrusted && d.uri.scheme === 'file' && this.current && this.solutionFor(d.uri.fsPath) === this.current) {
           void this.runTests(this.current);
         }
@@ -245,6 +252,8 @@ export class Controller implements vscode.Disposable {
   }
 
   dispose(): void {
+    clearTimeout(this.aheadTimer);
+    this.ahead?.stop.abort();
     this.server.stop();
     for (const s of this.states.values()) s.abort?.abort();
     this.disposables.forEach((d) => d.dispose());
@@ -292,7 +301,55 @@ export class Controller implements vscode.Disposable {
     if (sol !== this.current) {
       this.current = sol;
       this.refresh();
+      this.compileAhead(sol, 1200);
     }
+  }
+
+  /**
+   * Compiles a problem's solution when it is saved or opened, so a Run finds it built (and, on
+   * macOS and Windows, already checked by the system) and starts the tests at once. One file at a
+   * time: a newer one stops the build of another; a Run of the same source waits for this build.
+   */
+  private compileAhead(file: string, delay: number) {
+    const c = cfg();
+    if (!c.compileAhead || !vscode.workspace.isTrusted) return;
+    const lang = findLanguage(file, c.languages);
+    if (!lang?.compile?.length || lang.id === 'kotlin') return; // kotlinc takes long and much memory: only on Run
+    if (!this.problems.has(file) && !fs.existsSync(storage.dataFile(file))) return; // a CP Forge problem
+    clearTimeout(this.aheadTimer);
+    this.aheadTimer = setTimeout(async () => {
+      if (this.states.get(file)?.busy) return; // a Run compiles it
+      if (this.ahead && this.ahead.file !== file) this.ahead.stop.abort();
+      const stop = new AbortController();
+      this.ahead = { file, stop };
+      try {
+        const cr = await compile(file, lang, {
+          storageDir: this.storageDir,
+          sanitize: this.sanitize,
+          shimIncludeDir: this.shimDir,
+          signal: stop.signal,
+          fastCompile: c.fastCompile,
+          background: true,
+        });
+        if (cr.aborted) return;
+        if (!cr.skipped) this.setDiagnostics(file, cr);
+        if (cr.ok) await warmUp(cr);
+      } catch {
+        /* a Run says what is wrong */
+      } finally {
+        if (this.ahead?.stop === stop) this.ahead = undefined;
+      }
+    }, delay);
+  }
+
+  /** Header checks and the precompiled <bits/stdc++.h>, a few seconds after start, where C++ is used. */
+  private async prewarmCpp() {
+    const c = cfg();
+    if (!c.compileAhead || !vscode.workspace.isTrusted) return;
+    const lang = c.languages.find((l) => l.id === 'cpp');
+    const open = vscode.window.activeTextEditor?.document.fileName ?? '';
+    if (!lang || (c.defaultLanguage !== 'cpp' && !lang.extensions.some((x) => open.endsWith(x)))) return;
+    await prewarm(lang, { storageDir: this.storageDir, sanitize: this.sanitize, shimIncludeDir: this.shimDir, fastCompile: c.fastCompile }).catch(() => undefined);
   }
 
   private async withFile(fn: (f: string) => unknown, reveal = false) {

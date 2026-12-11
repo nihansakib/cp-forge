@@ -27,6 +27,8 @@ export interface CompileResult {
   sourceAliases: string[];
   /** The compiler could not be started (not installed, or not on PATH). */
   missing?: boolean;
+  /** Stopped before it finished (Stop, or a newer source replaced a build ahead of time). */
+  aborted?: boolean;
 }
 
 export interface CompileOptions {
@@ -37,6 +39,11 @@ export interface CompileOptions {
   signal?: AbortSignal;
   /** C++ with <bits/stdc++.h>: use a precompiled copy of it (built once per compiler and flags). */
   fastCompile?: boolean;
+  /**
+   * Compiling ahead of a Run (the file was saved or opened): a newer request for the same file
+   * stops it, and a Run of the same source waits for it instead of compiling again.
+   */
+  background?: boolean;
 }
 
 const isWin = process.platform === 'win32';
@@ -137,7 +144,7 @@ function compilerKind(compiler: string) {
  * Flags to add so the compiler uses a precompiled <bits/stdc++.h>, building it the first time.
  * Empty when it cannot be used (unknown compiler, the build failed): then compiling works as usual.
  */
-async function precompiledHeader(args: string[], vars: Record<string, string>, storageDir: string, signal?: AbortSignal): Promise<string[]> {
+async function precompiledHeader(args: string[], vars: Record<string, string>, storageDir: string, signal?: AbortSignal, wait = true): Promise<string[]> {
   const compiler = args[0];
   const info = await compilerKind(compiler);
   if (!info) return [];
@@ -165,7 +172,8 @@ async function precompiledHeader(args: string[], vars: Record<string, string>, s
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(header, '#include <bits/stdc++.h>\n');
         const tmp = `${pch}.${process.pid}.tmp`;
-        const r = await runProcess([compiler, ...flags, '-x', 'c++-header', header, '-o', tmp], { timeoutMs: 120000, signal });
+        // Not stopped with a compile that went on without it: the next one uses it.
+        const r = await runProcess([compiler, ...flags, '-x', 'c++-header', header, '-o', tmp], { timeoutMs: 120000, signal: wait ? signal : undefined });
         if (r.spawnError || r.timedOut || r.aborted || r.code !== 0) {
           fs.rmSync(tmp, { force: true });
           return false;
@@ -174,8 +182,10 @@ async function precompiledHeader(args: string[], vars: Record<string, string>, s
         return true;
       })();
       pchBuilds.set(hash, build);
-      void build.finally(() => pchBuilds.delete(hash));
+      void build.then((ok) => ok || pchBroken.add(hash)).finally(() => pchBuilds.delete(hash));
     }
+    // A first build takes seconds: a compile that cannot wait goes on without it.
+    if (!wait) return [];
     if (!(await build)) {
       pchBroken.add(hash);
       return [];
@@ -215,6 +225,23 @@ export function prepare(file: string, lang: LangSpec, storageDir: string): Prepa
   return { lang, vars, runCmd, native: runCmd[0] === exe };
 }
 
+/** Builds under way, by build folder (one per source file). */
+const building = new Map<string, { key: string; result: Promise<CompileResult>; stop: AbortController; background: boolean }>();
+
+/** `result`, or `stopped` as soon as `signal` fires (the build itself goes on, for whoever else waits). */
+function untilStopped(result: Promise<CompileResult>, signal: AbortSignal | undefined, stopped: CompileResult): Promise<CompileResult> {
+  if (!signal) return result;
+  if (signal.aborted) return Promise.resolve(stopped);
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(stopped);
+    signal.addEventListener('abort', onAbort, { once: true });
+    void result.then((r) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(r);
+    });
+  });
+}
+
 export async function compile(file: string, lang: LangSpec, o: CompileOptions): Promise<CompileResult> {
   const prepared = prepare(file, lang, o.storageDir);
   const { vars } = prepared;
@@ -238,7 +265,7 @@ export async function compile(file: string, lang: LangSpec, o: CompileOptions): 
     // Only for sources that include <bits/stdc++.h> themselves: otherwise the precompiled
     // header could hide a missing #include that the judge would report.
     if (o.fastCompile && lang.id === 'cpp' && /^\s*#\s*include\s*<bits\/stdc\+\+\.h>/m.test(src)) {
-      pchArgs = await precompiledHeader(args, vars, o.storageDir, o.signal);
+      pchArgs = await precompiledHeader(args, vars, o.storageDir, o.signal, false);
     }
   }
   const plain = args;
@@ -247,22 +274,69 @@ export async function compile(file: string, lang: LangSpec, o: CompileOptions): 
   // Skip the compiler when neither the source nor the command changed since the last good build.
   const key = sha(src + '\0' + JSON.stringify(args));
   const metaFile = path.join(vars.outDir, 'meta.json');
-  try {
-    const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
-    if (meta.key === key && (!args.includes(vars.exe) || fs.existsSync(vars.exe))) {
-      return { ...base, ok: true, output: meta.output ?? '', skipped: true, fresh: false, timeMs: 0 };
+  const stopped: CompileResult = { ...base, ok: false, output: 'Compilation stopped.', skipped: false, fresh: false, timeMs: 0, aborted: true };
+  for (;;) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+      if (meta.key === key && (!args.includes(vars.exe) || fs.existsSync(vars.exe))) {
+        return { ...base, ok: true, output: meta.output ?? '', skipped: true, fresh: false, timeMs: 0 };
+      }
+    } catch {
+      /* no cache yet */
     }
-  } catch {
-    /* no cache yet */
+    const busy = building.get(vars.outDir);
+    if (!busy) break;
+    // The same source is being compiled already (it was saved a moment ago): wait for that build,
+    // unless it gets stopped for a newer source; then this one is built after all.
+    if (busy.key === key) {
+      const r = await untilStopped(busy.result, o.signal, stopped);
+      if (!r.aborted || o.signal?.aborted) return r;
+      continue;
+    }
+    // An older source: a build ahead of time is not needed any more; a Run's build is let finish.
+    if (busy.background) busy.stop.abort();
+    await untilStopped(busy.result, o.signal, stopped);
+    if (o.signal?.aborted) return stopped;
   }
+
+  const stop = new AbortController();
+  const onAbort = () => stop.abort();
+  o.signal?.addEventListener('abort', onAbort, { once: true });
+  const result = build({ args, plain, pchArgs, src, key, metaFile, file, lang, vars, base, signal: stop.signal });
+  const entry = { key, result, stop, background: !!o.background };
+  building.set(vars.outDir, entry);
+  try {
+    return await result;
+  } finally {
+    o.signal?.removeEventListener('abort', onAbort);
+    if (building.get(vars.outDir) === entry) building.delete(vars.outDir);
+  }
+}
+
+interface Build {
+  args: string[];
+  /** The command without the precompiled header, for when the compiler refuses it. */
+  plain: string[];
+  pchArgs: string[];
+  src: string;
+  key: string;
+  metaFile: string;
+  file: string;
+  lang: LangSpec;
+  vars: Record<string, string>;
+  base: { prepared: Prepared; sourceAliases: string[] };
+  signal: AbortSignal;
+}
+
+async function build({ args, plain, pchArgs, src, key, metaFile, file, lang, vars, base, signal }: Build): Promise<CompileResult> {
   fs.rmSync(metaFile, { force: true });
   if (lang.id === 'java') fs.writeFileSync(vars.javaSource, src);
 
-  let r = await runProcess(args, { cwd: path.dirname(file), timeoutMs: 60000, signal: o.signal });
+  let r = await runProcess(args, { cwd: path.dirname(file), timeoutMs: 60000, signal });
   if (pchArgs.length && r.code !== 0 && !r.aborted && /precompiled|\.pch\b|\.gch\b|PCH/.test(r.stdout + r.stderr)) {
     // The headers changed since the precompiled copy was made: rebuild it next time, compile plainly now.
     dropPrecompiledHeader(pchArgs);
-    r = await runProcess(plain, { cwd: path.dirname(file), timeoutMs: 60000, signal: o.signal });
+    r = await runProcess(plain, { cwd: path.dirname(file), timeoutMs: 60000, signal });
   }
   let output = (r.stdout + r.stderr).trim();
   if (r.spawnError) {
@@ -274,14 +348,52 @@ export async function compile(file: string, lang: LangSpec, o: CompileOptions): 
   }
   const ok = !r.spawnError && !r.timedOut && !r.aborted && r.code === 0;
   if (ok) fs.writeFileSync(metaFile, JSON.stringify({ key, output }));
-  return { ...base, ok, output, skipped: false, fresh: ok, timeMs: r.timeMs, missing: !!r.spawnError };
+  return { ...base, ok, output, skipped: false, fresh: ok, timeMs: r.timeMs, missing: !!r.spawnError, aborted: r.aborted };
+}
+
+const warmed = new Map<string, { mtime: number; done: Promise<void> }>();
+
+/**
+ * macOS checks every new binary the first time it runs (0.3–1 s), and so does Windows' virus
+ * scan: that would land on whichever test runs first. Run it once with empty input so the reported
+ * times are real; once per binary, so a build warmed up ahead of a Run is not run again.
+ */
+export async function warmUp(cr: CompileResult): Promise<void> {
+  if (!(isMac || isWin) || !cr.prepared.native) return;
+  const exe = cr.prepared.runCmd[0];
+  let mtime: number;
+  try {
+    mtime = fs.statSync(exe).mtimeMs;
+  } catch {
+    return;
+  }
+  const seen = warmed.get(exe);
+  if (seen && seen.mtime === mtime) return seen.done;
+  if (!cr.fresh) return; // built in an earlier session, and run then
+  const done = runProcess(cr.prepared.runCmd, { input: '', timeoutMs: 1500, maxOutputBytes: 1024 * 1024 }).then(() => undefined);
+  warmed.set(exe, { mtime, done });
+  return done;
 }
 
 /**
- * macOS checks every new binary the first time it runs, adding ~300 ms to whichever test runs
- * first. Run it once with empty input so the reported times are real.
+ * Gets C++ ready before the first Run: the header checks of this Mac's compiler, and the
+ * precompiled <bits/stdc++.h> for the command `lang` compiles with. Quiet when anything fails.
  */
-export async function warmUp(cr: CompileResult): Promise<void> {
-  if (!isMac || !cr.fresh || !cr.prepared.native) return;
-  await runProcess(cr.prepared.runCmd, { input: '', timeoutMs: 1500, maxOutputBytes: 1024 * 1024 });
+export async function prewarm(lang: LangSpec, o: CompileOptions): Promise<void> {
+  if (lang.id !== 'cpp' || !lang.compile?.length) return;
+  const vars: Record<string, string> = {
+    file: path.join(o.storageDir, 'prewarm.cpp'),
+    dir: o.storageDir,
+    base: 'prewarm',
+    exe: path.join(o.storageDir, 'prewarm'),
+    outDir: o.storageDir,
+    mainClass: 'Main',
+    javaSource: '',
+  };
+  let args = substitute(lang.compile, vars);
+  const extra: string[] = [];
+  if (isMac) extra.push(...(await macHeaderInfo(args[0], o.shimIncludeDir)).flags);
+  if (o.sanitize) extra.push(...SANITIZE_FLAGS);
+  args = [args[0], ...extra, ...args.slice(1)];
+  if (o.fastCompile) await precompiledHeader(args, vars, o.storageDir, o.signal, true);
 }

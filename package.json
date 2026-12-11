@@ -315,6 +315,11 @@
           "default": true,
           "description": "C++ solutions that include <bits/stdc++.h> use a precompiled copy of it, built once per compiler and flags. Compiling a small solution takes a fraction of the time."
         },
+        "cpforge.compileAhead": {
+          "type": "boolean",
+          "default": true,
+          "description": "Compile a problem's solution in the background when it is opened or saved (and get C++'s precompiled header ready after VS Code starts), so Run starts the tests at once. One file at a time; turn it off on a very slow computer to compile only on Run."
+        },
         "cpforge.parallelTests": {
           "type": "number",
           "default": 0,

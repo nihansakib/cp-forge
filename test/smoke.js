@@ -998,10 +998,13 @@ async function runJudge(cr, input, expected, extra = {}) {
     const plainF = write('plain.cpp', src(8));
     const plain = await compile(plainF, cpp, { ...opts, fastCompile: false });
     assert.ok(plain.ok, plain.output);
-    const first = await compile(f, cpp, opts); // builds the precompiled header too
+    const first = await compile(f, cpp, opts); // does not wait: the precompiled header is built alongside
     assert.ok(first.ok, first.output);
-    const pchFiles = fs.readdirSync(path.join(pchStorage, 'pch')).flatMap((d) => fs.readdirSync(path.join(pchStorage, 'pch', d)));
-    assert.ok(pchFiles.some((n) => /\.(pch|gch)$/.test(n)), `precompiled header made: ${pchFiles}`);
+    const pchFiles = () => fs.readdirSync(path.join(pchStorage, 'pch')).flatMap((d) => fs.readdirSync(path.join(pchStorage, 'pch', d)));
+    for (const t0 = Date.now(); !pchFiles().some((n) => /\.(pch|gch)$/.test(n)); ) {
+      assert.ok(Date.now() - t0 < 120000, `precompiled header made: ${pchFiles()}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
     fs.writeFileSync(f, src(7));
     const second = await compile(f, cpp, opts);
     assert.ok(second.ok, second.output);
@@ -1017,6 +1020,56 @@ async function runJudge(cr, input, expected, extra = {}) {
     const third = await compile(f, cpp, opts);
     assert.ok(third.ok, third.output);
     assert.strictEqual((await runProcess(third.prepared.runCmd, { input: '', timeoutMs: 5000 })).stdout.replace(/\r\n/g, '\n'), '2\n');
+  });
+
+  await test('building ahead of a Run: shared with the Run, stopped by a newer source, warmed up once', async () => {
+    const { warmUp } = require(path.join(out, 'compiler'));
+    const store = path.join(work, 'ahead-storage');
+    const src = (k) => `#include <cstdio>\nint main(){printf("%d\\n", ${k});}\n`;
+    const f = write('ahead.cpp', src(1));
+    const opts = { storageDir: store, sanitize: false, shimIncludeDir, fastCompile: false };
+    // Saved, then Run at once: one build, the Run waits for it.
+    const ahead = compile(f, cpp, { ...opts, background: true });
+    const run = await compile(f, cpp, opts);
+    assert.strictEqual(run, await ahead, 'the Run got the same build');
+    assert.ok(run.ok && run.fresh, run.output);
+    // Run again: nothing to compile.
+    assert.ok((await compile(f, cpp, opts)).skipped);
+    // Saved twice quickly: the older build stops, the newer one is the binary.
+    fs.writeFileSync(f, src(2));
+    const old = compile(f, cpp, { ...opts, background: true });
+    await new Promise((r) => setTimeout(r, 20));
+    fs.writeFileSync(f, src(3));
+    const newer = await compile(f, cpp, { ...opts, background: true });
+    const was = await old;
+    assert.ok(newer.ok && (was.aborted || was.ok), `${was.output} / ${newer.output}`);
+    assert.strictEqual((await runProcess(newer.prepared.runCmd, { input: '', timeoutMs: 5000 })).stdout.trim(), '3');
+    // A Run's own build is not stopped by a build ahead of a newer source: that one waits.
+    fs.writeFileSync(f, src(4));
+    const own = compile(f, cpp, opts);
+    await new Promise((r) => setTimeout(r, 20));
+    fs.writeFileSync(f, src(5));
+    const later = compile(f, cpp, { ...opts, background: true });
+    assert.ok((await own).ok && !(await own).aborted, 'the Run finished its build');
+    assert.ok((await later).ok);
+    assert.strictEqual((await runProcess((await later).prepared.runCmd, { input: '', timeoutMs: 5000 })).stdout.trim(), '5');
+    // Stop while waiting for a shared build: the Run stops, the build goes on.
+    fs.writeFileSync(f, src(6));
+    const shared = compile(f, cpp, { ...opts, background: true });
+    const stop = new AbortController();
+    const waiting = compile(f, cpp, { ...opts, signal: stop.signal });
+    stop.abort();
+    assert.ok((await waiting).aborted);
+    assert.ok((await shared).ok);
+    // The system's first-run check is done once per binary.
+    const fake = { ...(await shared), fresh: true, prepared: { ...(await shared).prepared, runCmd: [process.execPath, '-e', `require('fs').appendFileSync(${JSON.stringify(path.join(work, 'warm.log'))}, 'x')`] } };
+    fake.prepared.native = true;
+    fs.rmSync(path.join(work, 'warm.log'), { force: true });
+    await warmUp(fake);
+    await warmUp(fake);
+    await warmUp({ ...fake, fresh: false });
+    const n = fs.existsSync(path.join(work, 'warm.log')) ? fs.readFileSync(path.join(work, 'warm.log'), 'utf8').length : 0;
+    assert.strictEqual(n, process.platform === 'darwin' || process.platform === 'win32' ? 1 : 0);
   });
 
   console.log('\nLeetCode');

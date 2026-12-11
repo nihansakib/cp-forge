@@ -59,6 +59,7 @@ Receive problems from your browser, run them against the sample tests, and see e
 **Speed**
 
 - **Parallel tests**: several tests at once; close calls to the time limit are measured again alone
+- **Compiled before you click Run**: saving (or opening) a problem compiles it in the background, so Run only runs the tests (about 0.02–0.07 s instead of 1.2–1.3 s on a Mac)
 - Compile cache, and a **precompiled `<bits/stdc++.h>`**: a small solution compiles in ~0.1 s instead of ~0.5 s
 - **Big tests**: 20 MB outputs compared in ~0.1 s, a wrong line found in milliseconds, big tests kept in files of their own, tests added straight from files
 - **GCC on macOS**: uses Homebrew's GNU g++ when installed, like the judges (`cin` ~30× faster than Apple clang's, pb_ds `ordered_set` works)
@@ -174,7 +175,8 @@ Under the problem's name, a line like `n ≤ 2·10⁵ → O(n log n)` says which
 ## Contest view and speed
 
 - **Contest view**: when several problems of the same contest are in one folder (Competitive Companion sends a whole contest at once), a row at the top of the panel lists them, A, B, C…, each colored by its last **Run All** (green: all passed, red: wrong answer, …), with the time since the first one arrived. Click one to open it.
-- **Fast compile**: C++ solutions that include `<bits/stdc++.h>` use a precompiled copy of it, built once per compiler and flags (`cpforge.fastCompile`). It is only used when your file includes `<bits/stdc++.h>` itself, so a missing `#include` still fails as it would on the judge.
+- **Compile ahead** (`cpforge.compileAhead`): when you save or open a problem's solution, CP Forge compiles it in the background, and on macOS and Windows also runs the new program once, since the system checks every new program the first time it runs (0.3–1 s). Run then starts the tests at once. Run right after saving waits for that build instead of compiling twice; a newer save stops an older build; only one file is compiled at a time. Compile errors show in the editor when you save. A few seconds after VS Code starts, C++'s header checks and precompiled header are made ready too.
+- **Fast compile**: C++ solutions that include `<bits/stdc++.h>` use a precompiled copy of it, built once per compiler and flags (`cpforge.fastCompile`). It is only used when your file includes `<bits/stdc++.h>` itself, so a missing `#include` still fails as it would on the judge. While the copy is first being built, compiling goes on without it.
 - **Parallel tests**: tests run several at a time (`cpforge.parallelTests`, by default half of the CPU cores, at most 4). A test that comes close to the time limit is run again on its own, so the time you see is not slowed down by the others.
 
 ## Big tests and the compiler
@@ -235,6 +237,7 @@ Click the **settings** icon next to *Create Problem* to change the name, link, l
 | `cpforge.autoCollapseAccepted` | `true` | Collapse passing tests |
 | `cpforge.runOnSave` | `false` | Run all tests on save |
 | `cpforge.cppCompiler` | `auto` | `auto`: Homebrew's GNU g++ on macOS when installed; `default`: plain `g++`; or a compiler path |
+| `cpforge.compileAhead` | `true` | Compile in the background on save and open, so Run only runs the tests |
 | `cpforge.fastCompile` | `true` | Precompiled `<bits/stdc++.h>` for C++ |
 | `cpforge.parallelTests` | `0` | Tests at the same time (0: half the cores, at most 4; 1: one at a time) |
 | `cpforge.complexityHint` | `true` | Show the complexity that fits the constraints (reads the problem page once for Competitive Companion problems) |

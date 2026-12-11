@@ -84,6 +84,20 @@ exports.run = async function () {
   await editor.edit((e) => e.delete(new vscode.Range(2, 0, 3, 0)));
   await editor.document.save();
 
+  // 3b. Saving compiles ahead (cpforge.compileAhead): the error goes away by itself, and Run only runs the tests.
+  await until(() => vscode.languages.getDiagnostics(editor.document.uri).filter((d) => d.source === 'CP Forge' && d.severity === vscode.DiagnosticSeverity.Error).length === 0, 'built ahead after the save', 60000);
+  await new Promise((r) => setTimeout(r, 300)); // the macOS first-run check of the new binary
+  const t0 = Date.now();
+  await vscode.commands.executeCommand('cpforge.runAll');
+  await until(() => {
+    const x = api.viewState();
+    return !x.busy && x.problem.tests.every((t) => x.results[t.id] && !['PENDING', 'RUNNING'].includes(x.results[t.id].verdict));
+  }, 'run after the build ahead', 60000);
+  s = api.viewState();
+  assert.deepStrictEqual(s.problem.tests.map((t) => s.results[t.id].verdict), ['AC', 'WA']);
+  assert.ok(s.compile.ok && s.compile.timeMs === 0, 'nothing compiled on Run: ' + JSON.stringify(s.compile));
+  log(`compiled ahead on save: Run took ${Date.now() - t0} ms, no compile`);
+
   // 4. Opening a helper file (checker, interactor) keeps the panel on the main solution
   const helper = path.join(ws, 'A_Sum_Of_Pairs__checker.cpp');
   fs.writeFileSync(helper, 'int main() { return 0; }\n');
