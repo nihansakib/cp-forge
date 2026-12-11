@@ -103,28 +103,67 @@ export function save(src: string, data: ProblemData): void {
   fs.writeFileSync(f, JSON.stringify({ ...data, tests }, null, 2));
 }
 
-/** "A. Watermelon" -> "A_Watermelon" (safe as a file name on every OS). */
 /** Cyrillic letters (Russian, Ukrainian, Kazakh: common on Codeforces) in Latin, for file names. */
 const CYRILLIC: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
   н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch',
   ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya', і: 'i', ї: 'yi', є: 'ye', ґ: 'g', ә: 'a', ғ: 'gh', қ: 'q',
-  ң: 'ng', ө: 'o', ұ: 'u', ү: 'u', һ: 'h',
+  ң: 'ng', ө: 'o', ұ: 'u', ү: 'u', һ: 'h', ў: 'u', ј: 'j', љ: 'lj', њ: 'nj', ћ: 'c', ђ: 'dj', џ: 'dz', ѓ: 'g', ќ: 'k', ѕ: 'dz',
 };
 
-export function sanitizeName(name: string): string {
-  const latin = name.replace(/[\u0400-\u04ff]/g, (ch) => {
-    const low = ch.toLowerCase();
-    const t = CYRILLIC[low];
-    if (t === undefined) return ch;
-    return ch !== low && t ? t[0].toUpperCase() + t.slice(1) : t;
-  });
-  const base = latin
+/** Greek letters (after accents are taken off), and Latin letters that have no accent to take off. */
+const OTHER: Record<string, string> = {
+  α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', θ: 'th', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ξ: 'x',
+  ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',
+  ß: 'ss', æ: 'ae', ø: 'o', œ: 'oe', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ı: 'i', ħ: 'h', ŋ: 'ng',
+};
+
+function spell(ch: string, table: Record<string, string>): string {
+  const low = ch.toLowerCase();
+  const t = table[low];
+  if (t === undefined) return ch;
+  return ch !== low && t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+
+/** The name in Latin letters where there is a spelling for them; other scripts are left as they are. */
+function latin(name: string): string {
+  return name
+    .replace(/[\u0400-\u04ff]/g, (ch) => spell(ch, CYRILLIC))
     .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[^\x00-\x7f]/g, (ch) => spell(ch, OTHER));
+}
+
+/**
+ * How many of the name's letters a file name loses (a script with no Latin spelling here, such as
+ * Japanese, Chinese, Korean, Arabic or Bengali), and how many Latin letters it keeps.
+ */
+export function letterLoss(name: string): { lost: number; kept: number } {
+  const l = latin(name);
+  return { lost: (l.match(/[^\x00-\x7f]/gu) ?? []).filter((c) => /[\p{L}\p{N}]/u.test(c)).length, kept: (l.match(/[A-Za-z]/g) ?? []).length };
+}
+
+/** "A. Watermelon" -> "A_Watermelon", "B. Димаш" -> "B_Dimash" (safe as a file name on every OS). */
+export function sanitizeName(name: string): string {
+  const base = latin(name)
     .replace(/[^\w]+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_|_$/g, '')
     .slice(0, 80);
   // Windows cannot create files with these names, whatever the extension.
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base) ? base + '_' : base;
+}
+
+/**
+ * The file name for a problem (or a contest's folder). A name mostly in a script that has no
+ * Latin spelling here keeps what it can (the letter, numbers, Latin words) and gets `tag`, the
+ * problem's or contest's id from its link, so the file still says which problem it is.
+ */
+export function fileBase(name: string, tag?: string): string {
+  const base = sanitizeName(name);
+  const id = tag ? sanitizeName(tag) : '';
+  const { lost, kept } = letterLoss(name);
+  // Enough of it is left ("2023_AtCoder_Beginner_Contest_300"), or the id is already in it ("No_1").
+  if (!id || lost <= kept || base.toLowerCase().split('_').includes(id.toLowerCase())) return base;
+  return sanitizeName(base ? `${base}_${id}` : id);
 }

@@ -219,7 +219,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // content script sends the problem once it shows. A check is never answered or worked around.
 
 /** Pages Import may ask for, and text that only their problem pages have. */
-const IMPORT_PAGES = { 'codeforces.com': 'problem-statement', 'atcoder.jp': 'task-statement', 'cses.fi': 'Time limit:' };
+const IMPORT_PAGES = { 'codeforces.com': 'problem-statement', 'atcoder.jp': 'task-statement', 'cses.fi': 'task-constraints' };
 let link = null;
 let linking = null;
 /** After VS Code went away (closed or reloaded), it is looked for every 2 s for a minute. */

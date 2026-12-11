@@ -283,9 +283,27 @@ function numbered(html: string, inRe: RegExp, outRe: RegExp): { input: string; o
 }
 
 function seconds(s: string | undefined): number | undefined {
-  const n = s === undefined ? NaN : parseFloat(s);
+  const n = s === undefined ? NaN : parseFloat(s.replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : undefined;
 }
+
+/** A limit written as a number and a unit in any language: "2 seconds", "2 секунды", "500 ms", "1 гигабайт". */
+function limitIn(text: string | undefined, kind: 'time' | 'memory'): number | undefined {
+  const m = text?.match(/([\d]+(?:[.,]\d+)?)\s*([^\s\d<]*)/);
+  if (!m) return undefined;
+  const unit = m[2].toLowerCase();
+  if (kind === 'time') {
+    const ms = /^(?:ms|мс|milli|милли|mili|毫)/.test(unit);
+    return ms ? Math.round(parseFloat(m[1].replace(',', '.'))) || undefined : seconds(m[1]);
+  }
+  return megabytes(m[1].replace(',', '.'), /^(?:g|г|ギ|기|吉)/.test(unit) ? 'GB' : /^(?:k|к|キ|킬|千)/.test(unit) ? 'KB' : 'MB');
+}
+
+/**
+ * Words that head the interaction section of an interactive problem, in the languages statements
+ * are written in (judges translate the section titles along with the statement).
+ */
+const INTERACTION = /interact|взаимодейств|взаємод|interacci|interaç|interazion|interakt|interakc|etkileşim|交互|互動|インタラクティブ|対話|인터랙|상호\s*작용|tương tác|تفاعل|ইন্টারঅ্যাক্ট|इंटरैक्ट/i;
 
 function megabytes(n: string | undefined, unit = 'MB'): number | undefined {
   const v = n === undefined ? NaN : parseFloat(n);
@@ -308,13 +326,16 @@ export const parsers = {
     }
     const body = html.slice(start);
     const title = first(body, /<div class="title">([\s\S]*?)<\/div>/);
+    // Sections of their own (not Input, Output, Examples or Note): Interaction, Scoring.
+    const own = all(body, /<div><div class="section-title">([\s\S]*?)<\/div>/g).map(inlineText);
     return {
       name: title ? inlineText(title) : '',
       group: inlineText(first(html, /<th class="left"[^>]*>\s*<a[^>]*href="[^"]*\/(?:contest|gym)\/\d+"[^>]*>([\s\S]*?)<\/a>/) ?? '') || 'Codeforces',
-      // By the boxes' classes, so a page in Russian (the account's language, or a gym's) reads the same.
-      timeLimit: seconds(first(body, /class="time-limit"><div class="property-title">[\s\S]*?<\/div>\s*([\d.]+)/) ?? first(body, /time limit per test<\/div>\s*([\d.]+)\s*seconds?/i)),
-      memoryLimit: megabytes(first(body, /class="memory-limit"><div class="property-title">[\s\S]*?<\/div>\s*(\d+)/) ?? first(body, /memory limit per test<\/div>\s*(\d+)\s*megabytes?/i)),
-      interactive: /<div class="section-title">\s*(?:Interaction|Протокол взаимодействия)\s*<\/div>/i.test(body),
+      // By the boxes' classes, so a statement in any language (the account's, or a gym's) reads the same.
+      timeLimit: limitIn(first(body, /class="time-limit"><div class="property-title">[\s\S]*?<\/div>([^<]*)/), 'time'),
+      memoryLimit: limitIn(first(body, /class="memory-limit"><div class="property-title">[\s\S]*?<\/div>([^<]*)/), 'memory'),
+      // An interactive problem has an Interaction section, and no Output section in most statements.
+      interactive: own.some((t) => INTERACTION.test(t)) || (own.length > 0 && !body.includes('class="output-specification"') && body.includes('class="input-specification"')),
       tests: zip(
         all(body, /<div class="input">[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/gi),
         all(body, /<div class="output">[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/gi),
@@ -334,7 +355,7 @@ export const parsers = {
       group: inlineText(first(html, /class="contest-title"[^>]*>([\s\S]*?)<\/a>/) ?? '') || 'AtCoder',
       timeLimit: seconds(first(html, /(?:Time Limit|実行時間制限)\s*:\s*([\d.]+)\s*sec/i)),
       memoryLimit: mem ? megabytes(mem[1], mem[2]) : undefined,
-      interactive: /This is an interactive (?:task|problem)/i.test(html),
+      interactive: /This is an interactive (?:task|problem)|インタラクティブな問題/i.test(html),
       tests,
     };
   },
@@ -370,13 +391,21 @@ export const parsers = {
   },
 
   cses(html: string): Parsed {
+    // "<ul class="task-constraints"><li><b>Time limit:</b> 1.00 s</li><li><b>Memory limit:</b> 512 MB</li>"
+    const limits = all(first(html, /class="task-constraints">([\s\S]*?)<\/ul>/) ?? '', /<\/b>([^<]*)/g);
+    let tests = zip(all(html, /<p>\s*Input:\s*<\/p>\s*<pre[^>]*>([\s\S]*?)<\/pre>/gi), all(html, /<p>\s*Output:\s*<\/p>\s*<pre[^>]*>([\s\S]*?)<\/pre>/gi));
+    if (!tests.length) {
+      // Labels in another language: the statement's <pre> blocks come in input, output pairs.
+      const pres = all(first(html, /<div class="md">([\s\S]*)/) ?? '', /<pre[^>]*>([\s\S]*?)<\/pre>/gi);
+      if (pres.length >= 2 && pres.length % 2 === 0) tests = zip(pres.filter((_, i) => i % 2 === 0), pres.filter((_, i) => i % 2 === 1));
+    }
     return {
       name: inlineText(first(html, /<title>([\s\S]*?)<\/title>/i) ?? '').replace(/^CSES\s*-\s*/i, ''),
       group: 'CSES Problem Set',
-      timeLimit: seconds(first(html, /<b>Time limit:<\/b>\s*([\d.]+)\s*s/i)),
-      memoryLimit: megabytes(first(html, /<b>Memory limit:<\/b>\s*(\d+)\s*MB/i)),
+      timeLimit: limitIn(limits[0] ?? first(html, /<b>Time limit:<\/b>([^<]*)/i), 'time'),
+      memoryLimit: limitIn(limits[1] ?? first(html, /<b>Memory limit:<\/b>([^<]*)/i), 'memory'),
       interactive: /interactive problem/i.test(html),
-      tests: zip(all(html, /<p>\s*Input:\s*<\/p>\s*<pre[^>]*>([\s\S]*?)<\/pre>/gi), all(html, /<p>\s*Output:\s*<\/p>\s*<pre[^>]*>([\s\S]*?)<\/pre>/gi)),
+      tests,
     };
   },
 
@@ -409,8 +438,9 @@ export const parsers = {
     return {
       name: inlineText(first(html, /class="problem_title"[^>]*>([\s\S]*?)<\/h2>/i) ?? ''),
       group: 'Timus Online Judge',
-      timeLimit: seconds(first(html, /Time limit:\s*([\d.]+)\s*second/i)),
-      memoryLimit: megabytes(first(html, /Memory limit:\s*(\d+)\s*MB/i)),
+      // English and Russian pages ("Ограничение времени: 1.0 секунды").
+      timeLimit: limitIn(first(html, /(?:Time limit|Ограничение времени):([^<]*)/i), 'time'),
+      memoryLimit: limitIn(first(html, /(?:Memory limit|Ограничение памяти):([^<]*)/i), 'memory'),
       tests,
     };
   },
@@ -439,8 +469,9 @@ export const parsers = {
     return {
       name: title ? `${id}. ${title}` : '',
       group: 'Baekjoon',
-      timeLimit: seconds(first(cells[0] ?? '', /([\d.]+)\s*초/)),
-      memoryLimit: megabytes(first(cells[1] ?? '', /(\d+)\s*MB/)),
+      // "1 초" in Korean, "1 second" on the English site.
+      timeLimit: limitIn(cells[0], 'time'),
+      memoryLimit: limitIn(cells[1], 'memory'),
       interactive: /interactive|인터랙티브/i.test(first(html, /<section id="problem_tags"[\s\S]*?<\/section>/) ?? '') || /class="problem-label[^"]*">인터랙티브/.test(html),
       tests: numbered(
         html,
@@ -977,6 +1008,29 @@ export function guessFromUrl(url: string): { name: string; group: string } | und
     return { name: m[2].split('_').pop()!.toUpperCase(), group: `AtCoder ${m[1].toUpperCase()}` };
   }
   if (u.hostname === 'cses.fi' && (m = p.match(/\/task\/(\d+)/))) return { name: `Task ${m[1]}`, group: 'CSES Problem Set' };
+  return undefined;
+}
+
+/**
+ * The id of a problem's contest (Codeforces, AtCoder: the name already has the letter) or of the
+ * problem itself (elsewhere), from its link: added to a file name whose script has no Latin
+ * spelling. "codeforces.com/gym/104114/problem/A" → "104114", "atcoder.jp/contests/abc001/tasks/abc001_1"
+ * → "abc001", "toph.co/p/add-them-up" → "add-them-up".
+ */
+export function linkTag(url: string | undefined): string | undefined {
+  let u: URL;
+  try {
+    u = new URL(url ?? '');
+  } catch {
+    return undefined;
+  }
+  const p = u.pathname;
+  let m: RegExpMatchArray | null;
+  if (/(^|\.)codeforces\.com$/.test(u.hostname) && (m = p.match(/^\/(?:gym|contest|problemset\/problem|group\/\w+\/contest)\/(\d+)/))) return m[1];
+  if (u.hostname === 'atcoder.jp' && (m = p.match(/^\/contests\/([\w-]+)/))) return m[1];
+  const seg = p.split('/').filter(Boolean).pop();
+  if (seg && !/\.\w+$/.test(seg)) return decodeURIComponent(seg);
+  for (const v of u.searchParams.values()) if (/^\w+$/.test(v) && /\d/.test(v) && v !== '1') return v;
   return undefined;
 }
 

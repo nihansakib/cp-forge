@@ -304,7 +304,8 @@ exports.run = async function () {
       req.on('error', reject);
       req.end(JSON.stringify(body));
     });
-  const jp = (contest) => ({ name: 'A - 積雪深差', group: `AtCoder ${contest}`, url: `https://atcoder.jp/contests/${contest}/tasks/${contest}_1?lang=en`, tests: [{ input: `${contest}\n`, output: '1\n' }] });
+  // A page without a title gives only the letter.
+  const jp = (contest) => ({ name: 'A', group: `AtCoder ${contest}`, url: `https://atcoder.jp/contests/${contest}/tasks/${contest}_1?lang=en`, tests: [{ input: `${contest}\n`, output: '1\n' }] });
   await post(jp('abc001'));
   await until(() => api.viewState().fileName === 'A.cpp', 'first letter-only problem');
   await post(jp('abc002'));
@@ -312,12 +313,16 @@ exports.run = async function () {
   const a1 = JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A.cpp.json'), 'utf8'));
   const a2 = JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A_2.cpp.json'), 'utf8'));
   assert.deepStrictEqual([a1.url, a1.tests[0].input, a2.url, a2.tests[0].input], ['https://atcoder.jp/contests/abc001/tasks/abc001_1', 'abc001\n', 'https://atcoder.jp/contests/abc002/tasks/abc002_1', 'abc002\n']);
-  // The same problem again updates its own file; a Competitive Companion link with an import token is cleaned.
-  await post({ ...jp('abc001'), url: `https://atcoder.jp/contests/abc001/tasks/abc001_1#cpforge-import=${'0'.repeat(32)}:27121` });
-  await until(() => api.viewState().fileName === 'A.cpp', 'same problem, same file');
-  assert.ok(!fs.existsSync(path.join(ws, 'A_3.cpp')));
+  // The same problem again updates its own file, even with its title now in Japanese; a Competitive Companion link with an import token is cleaned.
+  await post({ ...jp('abc001'), name: 'A - 積雪深差', url: `https://atcoder.jp/contests/abc001/tasks/abc001_1#cpforge-import=${'0'.repeat(32)}:27121` });
+  await until(() => api.viewState().problem?.name === 'A - 積雪深差', 'same problem, same file');
+  assert.strictEqual(api.viewState().fileName, 'A.cpp');
+  assert.ok(!fs.existsSync(path.join(ws, 'A_3.cpp')) && !fs.existsSync(path.join(ws, 'A_abc001.cpp')));
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A.cpp.json'), 'utf8')).url, 'https://atcoder.jp/contests/abc001/tasks/abc001_1');
-  log('letter-only names: another problem gets its own file (A_2.cpp), the same one reuses it; links are cleaned');
+  // A new problem with a Japanese title: the letter and the contest.
+  await post({ ...jp('abc003'), name: 'A - 予約' });
+  await until(() => api.viewState().fileName === 'A_abc003.cpp', 'Japanese title named by its contest');
+  log('names: another problem gets its own file (A_2.cpp), the same one reuses it in any language, a Japanese title becomes A_abc003; links are cleaned');
 
   // Problems sent from their page in the browser (CP Forge Submit's button): one, then a whole contest.
   const page = (body, origin = 'chrome-extension://cpforge') =>
@@ -339,6 +344,12 @@ exports.run = async function () {
   await until(() => api.viewState().fileName === 'B_Dimash_i_ego_rabota.cpp', 'sent problem created');
   s = api.viewState();
   assert.deepStrictEqual([s.problem.group, s.problem.timeLimit, s.problem.memoryLimit, s.problem.tests[0].input], ['Beginners Contest', 1000, 256, '6\n5 4 5 6 1 3\n']);
+  // The same problem from its English page: still the same file, now with the English name.
+  r = await page({ url: 'https://codeforces.com/gym/422752/problem/B?locale=en', html: cfPage('B', 'Dimash and his work', '6\n5 4 5 6 1 3') });
+  assert.strictEqual(r.status, 200);
+  await until(() => api.viewState().problem?.name === 'B. Dimash and his work', 'English page of the same problem');
+  assert.strictEqual(api.viewState().fileName, 'B_Dimash_i_ego_rabota.cpp');
+  assert.ok(!fs.existsSync(path.join(ws, 'B_Dimash_and_his_work.cpp')));
   const batch = { id: 'e2e-contest', size: 2 };
   await page({ url: 'https://codeforces.com/gym/422752/problem/C', html: cfPage('C', 'Первая', '1'), batch });
   await page({ url: 'https://codeforces.com/gym/422752/problem/D', html: cfPage('D', 'Вторая', '2'), batch });
@@ -348,7 +359,7 @@ exports.run = async function () {
   assert.strictEqual((await page({ url: 'https://example.com/problem/1', html: '<p>x</p>' })).status, 400);
   r = await page({ url: 'https://codeforces.com/gym/422752/problem/F', html: '<p>Just a moment...</p>' });
   assert.strictEqual(r.status, 422);
-  log('problems sent from the browser: one (Russian page, limits read), a whole contest, and the refusals');
+  log('problems sent from the browser: one (Russian page, limits read), the same in English keeps its file, a whole contest, and the refusals');
 
   log('ALL E2E CHECKS PASSED');
 };

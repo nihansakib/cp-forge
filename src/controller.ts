@@ -1053,14 +1053,17 @@ export class Controller implements vscode.Disposable {
       vscode.window.showInformationMessage(`CP Forge: no folder is open, so problems are saved in ${root}.`);
     }
     const c = cfg();
-    const dir = c.groupByContest && cp.group ? path.join(root, storage.sanitizeName(cp.group) || 'contest') : root;
-    const base = storage.sanitizeName(cp.name) || 'problem';
+    const url = webUrl(sites.cleanProblemUrl(cp.url));
+    const tag = sites.linkTag(url);
+    const dir = c.groupByContest && cp.group ? path.join(root, storage.fileBase(cp.group, tag) || 'contest') : root;
+    // The same problem sent again in another language (its name in Russian, then in English) keeps its file.
+    const known = this.sameProblemFiles(dir, url)[0];
+    const base = known ? path.parse(known).name : storage.fileBase(cp.name, tag) || 'problem';
     const lang = await this.pickLanguage(cp, dir, base);
     if (!lang) {
       vscode.window.setStatusBarMessage(`CP Forge: ${cp.name} was not created (no language chosen)`, 5000);
       return;
     }
-    const url = webUrl(sites.cleanProblemUrl(cp.url));
     const { file } = this.problemFile(dir, base, lang.extensions[0], url);
     fs.mkdirSync(dir, { recursive: true });
     if (!fs.existsSync(file)) {
@@ -1327,8 +1330,8 @@ export class Controller implements vscode.Disposable {
     const ext = lang.extensions[0];
     let base = String(f.fileName ?? '').trim();
     if (base.toLowerCase().endsWith(ext)) base = base.slice(0, -ext.length);
-    base = storage.sanitizeName(base || name) || 'problem';
     const url = webUrl(sites.cleanProblemUrl(String(f.url ?? '').trim()));
+    base = (base ? storage.sanitizeName(base) : storage.fileBase(name, sites.linkTag(url))) || 'problem';
     // A file named by the user is theirs to replace; a name made from the problem's moves aside for another problem.
     const { file } = String(f.fileName ?? '').trim() ? { file: path.join(dir, base + ext) } : this.problemFile(dir, base, ext, url);
     const group = String(f.group ?? '').trim() || undefined;
@@ -1633,6 +1636,8 @@ export class Controller implements vscode.Disposable {
    * otherwise mix problems of different contests in one file.
    */
   private problemFile(dir: string, base: string, ext: string, url: string | undefined): { file: string } {
+    const same = this.sameProblemFiles(dir, url).find((f) => f.endsWith(ext));
+    if (same) return { file: same };
     for (let i = 1; i < 100; i++) {
       const file = path.join(dir, (i === 1 ? base : `${base}_${i}`) + ext);
       if (!fs.existsSync(file)) return { file };
@@ -1640,6 +1645,49 @@ export class Controller implements vscode.Disposable {
       if (!url || !prev?.url || sites.problemKey(prev.url) === sites.problemKey(url)) return { file };
     }
     return { file: path.join(dir, `${base}_${Date.now()}${ext}`) };
+  }
+
+  /**
+   * Solution files in `dir` saved for the problem at `url`, whatever their names: a problem sent
+   * again with its statement in another language has another name. Reads only the start of each
+   * problem's data, where its link is.
+   */
+  private sameProblemFiles(dir: string, url: string | undefined): string[] {
+    if (!url) return [];
+    const key = sites.problemKey(url);
+    const data = path.join(dir, '.cpforge');
+    let names: string[];
+    try {
+      names = fs.readdirSync(data).filter((n) => n.endsWith('.json'));
+    } catch {
+      return [];
+    }
+    const found: string[] = [];
+    const head = Buffer.alloc(4096);
+    for (const n of names) {
+      const src = path.join(dir, n.slice(0, -5));
+      if (!fs.existsSync(src)) continue;
+      let text = '';
+      try {
+        const fd = fs.openSync(path.join(data, n), 'r');
+        try {
+          text = head.toString('utf8', 0, fs.readSync(fd, head, 0, head.length, 0));
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch {
+        continue;
+      }
+      const m = text.match(/"url":\s*("(?:[^"\\]|\\.)*")/);
+      let saved: string | undefined;
+      try {
+        saved = m ? JSON.parse(m[1]) : this.problems.get(src)?.url;
+      } catch {
+        saved = undefined;
+      }
+      if (saved && sites.problemKey(saved.replace(/#cpforge[^#]*$/, '')) === key) found.push(src);
+    }
+    return found.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
   }
 
   private startServer(port: number) {

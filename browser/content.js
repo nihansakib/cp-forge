@@ -454,7 +454,7 @@
     try {
       const r = await fetch(location.href.split('#')[0], { credentials: 'include' });
       const text = await r.text();
-      if (r.ok && text.length > 1000 && text.includes(site.id === 'cses' ? 'Time limit:' : site.id === 'atcoder' ? 'task-statement' : 'problem-statement')) html = text;
+      if (r.ok && text.length > 1000 && text.includes(site.id === 'cses' ? 'task-constraints' : site.id === 'atcoder' ? 'task-statement' : 'problem-statement')) html = text;
     } catch (e) {
       /* keep the page as shown */
     }
@@ -555,7 +555,7 @@
   // ------------------------------------------------------------------ send to VS Code
 
   /** Text that only a site's problem pages have (as the site sends them). */
-  const MARK = { codeforces: 'problem-statement', atcoder: 'task-statement', cses: 'Time limit:' };
+  const MARK = { codeforces: 'problem-statement', atcoder: 'task-statement', cses: 'task-constraints' };
 
   /** A problem page as the site sends it (with its formulas' TeX), from this browser with its sign-in. */
   async function problemHtml(site, url) {

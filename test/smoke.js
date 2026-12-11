@@ -411,6 +411,46 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.deepStrictEqual([r.name, r.group, r.timeLimit, r.memoryLimit], ['B. Перестановка', 'Beginners Contest', 2000, 256]);
     assert.deepStrictEqual(r.tests, [{ input: '6\n5 4 5 6 1 3\n', output: '3\n' }, { input: '4\n3 2 4 1\n', output: '2\n' }]);
   });
+  await test('statements in any language: limits, interaction and samples', () => {
+    const cf = (title, tl, ml, sections) =>
+      sites.parsers.codeforces(`<div class="problem-statement"><div class="header"><div class="title">${title}</div>
+      <div class="time-limit"><div class="property-title">x</div>${tl}</div>
+      <div class="memory-limit"><div class="property-title">y</div>${ml}</div></div>
+      <div><p>legend</p></div>${sections}
+      <div class="sample-tests"><div class="section-title">z</div><div class="sample-test"><div class="input"><pre>1</pre></div><div class="output"><pre>2</pre></div></div></div></div>`);
+    const input = '<div class="input-specification"><div class="section-title">i</div><p>n</p></div>';
+    const output = '<div class="output-specification"><div class="section-title">o</div><p>n</p></div>';
+    const own = (t) => `<div><div class="section-title">${t}</div><p>q</p></div>`;
+    // Russian, Chinese, Spanish and Vietnamese interaction sections; units in those languages.
+    for (const [title, tl, ml, sec, want] of [
+      ['E. Интервью', '2 секунды', '256 мегабайт', input + own('Протокол взаимодействия'), [2000, 256, true]],
+      ['A. 猜数', '1 秒', '512 兆字节', input + own('交互'), [1000, 512, true]],
+      ['B. Adivina', '0,5 segundos', '1 gigabyte', input + own('Interacción'), [500, 1024, true]],
+      ['C. Đoán số', '1.5 giây', '256 megabyte', input + output + own('Tương tác'), [1500, 256, true]],
+      ['D. Сумма', '1 секунда', '64 мегабайта', input + output + own('Система оценки'), [1000, 64, false]],
+      ['F. Ohne', '3 Sekunden', '256 Megabyte', input + output, [3000, 256, false]],
+      ['G. Ascunsă', '1 secundă', '256 megaocteți', input + own('Comunicare'), [1000, 256, true]], // no Output section: interactive in any language
+    ]) {
+      const p = cf(title, tl, ml, sec);
+      assert.deepStrictEqual([p.name, p.timeLimit, p.memoryLimit, !!p.interactive], [title, ...want], title);
+      assert.deepStrictEqual(p.tests, [{ input: '1\n', output: '2\n' }], title);
+    }
+    // AtCoder: a statement only in Japanese, interactive.
+    const at = sites.parsers.atcoder(`<title>D - 数当て</title><span class="lang-ja"><p>実行時間制限: 2 sec / メモリ制限: 1024 MiB</p>
+      <p>この問題はインタラクティブな問題です。</p><h3>入力例 1</h3><pre>3</pre><h3>出力例 1</h3><pre>4</pre></span>`);
+    assert.deepStrictEqual([at.name, at.timeLimit, at.memoryLimit, !!at.interactive, at.tests], ['D - 数当て', 2000, 1024, true, [{ input: '3\n', output: '4\n' }]]);
+    // CSES with the labels in another language reads the samples by order.
+    const cs = sites.parsers.cses(`<title>CSES - Weird Algorithm</title><ul class="task-constraints"><li><b>Aikaraja:</b> 1.00 s</li><li><b>Muistiraja:</b> 512 MB</li></ul>
+      <div class="md"><p>Esimerkki</p><p>Syöte:</p><pre>3</pre><p>Tuloste:</p><pre>3 10 5</pre></div>`);
+    assert.deepStrictEqual([cs.name, cs.timeLimit, cs.memoryLimit, cs.tests], ['Weird Algorithm', 1000, 512, [{ input: '3\n', output: '3 10 5\n' }]]);
+    // Timus in Russian.
+    const tm = sites.parsers.timus(`<h2 class="problem_title">1000. A+B Problem</h2><div class="problem_limits">Ограничение времени: 1.0 секунды<br>Ограничение памяти: 64 МБ<br></div>
+      <table class="sample"><tr><td><pre>1 5</pre></td><td><pre>6</pre></td></tr></table>`);
+    assert.deepStrictEqual([tm.timeLimit, tm.memoryLimit, tm.tests], [1000, 64, [{ input: '1 5\n', output: '6\n' }]]);
+    // Baekjoon, Korean site and English site.
+    const bj = (tl, ml) => sites.parsers.baekjoon(`<span id="problem_title">두 수</span><table id="problem-info"><thead></thead><tbody><tr><td>${tl}</td><td>${ml}</td></tr></tbody></table>`, '1000');
+    assert.deepStrictEqual([bj('2 초', '128 MB').timeLimit, bj('0.5 seconds', '512 MB').timeLimit, bj('1 초 (추가 시간 없음)', '1024 MB').memoryLimit], [2000, 500, 1024]);
+  });
   await test('blocked and browser-only sites ask to open the browser', async () => {
     const blocked = fakeGet({ 'https://codeforces.com/': { status: 403, body: '<title>Just a moment...</title>' } });
     await assert.rejects(sites.importProblem('codeforces', '4A', blocked), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked' && e.url.startsWith('https://codeforces.com/contest/4/problem/A'));
@@ -653,6 +693,30 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(storage.sanitizeName('CON'), 'CON_');
     assert.strictEqual(storage.sanitizeName('com1'), 'com1_');
     assert.strictEqual(storage.sanitizeName('Console'), 'Console');
+  });
+  await test('file names for problem names in any script', () => {
+    const f = (name, url) => storage.fileBase(name, sites.linkTag(url));
+    for (const [name, url, want] of [
+      ['A. Watermelon', 'https://codeforces.com/contest/4/problem/A', 'A_Watermelon'],
+      ['B. Димаш и его работа', 'https://codeforces.com/gym/104114/problem/B', 'B_Dimash_i_ego_rabota'],
+      ['Γ. Άθροισμα', 'https://codeforces.com/gym/104114/problem/G', 'G_Athroisma'],
+      ['Đường đi ngắn nhất', 'https://oj.vnoi.info/problem/qbschool', 'Duong_di_ngan_nhat'],
+      ['Pokémon Straße', 'https://open.kattis.com/problems/x', 'Pokemon_Strasse'],
+      ['A. Ｆｕｌｌｗｉｄｔｈ', 'https://atcoder.jp/contests/abc300/tasks/abc300_a', 'A_Fullwidth'],
+      // Scripts with no Latin spelling here: the letter, and the contest or problem from the link.
+      ['A - 積雪深差', 'https://atcoder.jp/contests/abc001/tasks/abc001_1', 'A_abc001'],
+      ['A. 你好世界', 'https://codeforces.com/gym/104114/problem/A', 'A_104114'],
+      ['A. 你好世界', 'https://codeforces.com/group/AbCd/contest/5/problem/A', 'A_5'],
+      ['যোগফল', 'https://toph.co/p/add-them-up', 'add_them_up'],
+      ['مسألة', 'https://acm.timus.ru/problem.aspx?space=1&num=1001', '1001'],
+      ['1000. 두 수의 합', 'https://www.acmicpc.net/problem/1000', '1000'], // the id is already in it
+      ['No.1 道のり', 'https://yukicoder.me/problems/no/1', 'No_1'],
+      ['A - 積雪深差', undefined, 'A'],
+    ]) assert.strictEqual(f(name, url), want, name);
+    // A contest's folder: enough Latin left, or the id.
+    assert.strictEqual(storage.fileBase('ユニークビジョンプログラミングコンテスト2023 春 (AtCoder Beginner Contest 300)', 'abc300'), '2023_AtCoder_Beginner_Contest_300');
+    assert.strictEqual(storage.fileBase('第一届程序设计竞赛', '104114'), '104114');
+    assert.deepStrictEqual(storage.letterLoss('A - 積雪深差'), { lost: 4, kept: 1 });
   });
   await test('only http(s) links are opened or stored', () => {
     for (const ok of ['https://codeforces.com/contest/1/problem/A', 'http://acm.timus.ru/problem.aspx?num=1']) assert.strictEqual(sites.webUrl(ok), ok);
