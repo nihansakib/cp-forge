@@ -31,6 +31,8 @@ export function load(src: string): ProblemData | undefined {
   try {
     const d = JSON.parse(fs.readFileSync(dataFile(src), 'utf8'));
     if (!d || !Array.isArray(d.tests)) return undefined;
+    // A link saved by an older version could keep the browser's one-time import token.
+    if (typeof d.url === 'string') d.url = d.url.replace(/#cpforge[^#]*$/, '');
     const dir = bigDataDir(src);
     const text = (t: any, field: 'input' | 'output'): string => {
       const ref = t[`${field}File`];
@@ -102,8 +104,22 @@ export function save(src: string, data: ProblemData): void {
 }
 
 /** "A. Watermelon" -> "A_Watermelon" (safe as a file name on every OS). */
+/** Cyrillic letters (Russian, Ukrainian, Kazakh: common on Codeforces) in Latin, for file names. */
+const CYRILLIC: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
+  н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch',
+  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya', і: 'i', ї: 'yi', є: 'ye', ґ: 'g', ә: 'a', ғ: 'gh', қ: 'q',
+  ң: 'ng', ө: 'o', ұ: 'u', ү: 'u', һ: 'h',
+};
+
 export function sanitizeName(name: string): string {
-  const base = name
+  const latin = name.replace(/[\u0400-\u04ff]/g, (ch) => {
+    const low = ch.toLowerCase();
+    const t = CYRILLIC[low];
+    if (t === undefined) return ch;
+    return ch !== low && t ? t[0].toUpperCase() + t.slice(1) : t;
+  });
+  const base = latin
     .normalize('NFKD')
     .replace(/[^\w]+/g, '_')
     .replace(/_+/g, '_')

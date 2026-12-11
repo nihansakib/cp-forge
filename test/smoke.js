@@ -355,6 +355,21 @@ async function runJudge(cr, input, expected, extra = {}) {
     await assert.rejects(sites.importProblem('codeforces', '4A', flaky, { retryBlocked: false }), (e) => e instanceof sites.BrowserNeeded && e.reason === 'blocked');
     assert.strictEqual(calls, -9);
   });
+  await test('problem links lose the import token and language switches; one problem, one key', () => {
+    assert.strictEqual(sites.cleanProblemUrl(`https://codeforces.com/gym/422752/problem/A?locale=en#cpforge-import=${TOKEN_HEX}:27121`), 'https://codeforces.com/gym/422752/problem/A');
+    assert.strictEqual(sites.cleanProblemUrl('https://atcoder.jp/contests/abc300/tasks/abc300_a?lang=en'), 'https://atcoder.jp/contests/abc300/tasks/abc300_a');
+    // Other sites keep their query (Timus needs it), and other fragments stay.
+    assert.strictEqual(sites.cleanProblemUrl('https://acm.timus.ru/problem.aspx?space=1&num=1000'), 'https://acm.timus.ru/problem.aspx?space=1&num=1000');
+    assert.strictEqual(sites.cleanProblemUrl('https://example.com/p#section'), 'https://example.com/p#section');
+    assert.strictEqual(sites.cleanProblemUrl(undefined), undefined);
+    assert.strictEqual(sites.problemKey('https://codeforces.com/problemset/problem/1900/B'), sites.problemKey('https://codeforces.com/contest/1900/problem/B?locale=en'));
+    assert.notStrictEqual(sites.problemKey('https://codeforces.com/gym/422752/problem/B'), sites.problemKey('https://codeforces.com/gym/422753/problem/B'));
+    // A saved link with an old token is cleaned when it is read.
+    const src = path.join(work, 'tokened', 'A.cpp');
+    fs.mkdirSync(path.join(work, 'tokened', '.cpforge'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'tokened', '.cpforge', 'A.cpp.json'), JSON.stringify({ version: 1, name: 'A', url: `https://codeforces.com/gym/1/problem/A?locale=en#cpforge-import=${TOKEN_HEX}:27121`, tests: [] }));
+    assert.strictEqual(storage.load(src).url, 'https://codeforces.com/gym/1/problem/A?locale=en');
+  });
   await test('the link alone gives the letter and the contest', () => {
     const g = (u) => JSON.stringify(sites.guessFromUrl(u));
     assert.strictEqual(g('https://codeforces.com/gym/422752/problem/A?locale=en'), '{"name":"A","group":"Codeforces Gym 422752"}');
@@ -564,6 +579,42 @@ async function runJudge(cr, input, expected, extra = {}) {
       srv.stop();
     }
   });
+  await test('a second VS Code window waits for the port and takes it over', async () => {
+    const until = async (fn, what, ms = 3000) => {
+      for (const t0 = Date.now(); !fn(); await new Promise((r) => setTimeout(r, 25))) if (Date.now() - t0 > ms) throw new Error('timed out: ' + what);
+    };
+    const first = new CompanionServer(() => {}, () => {}, async () => ({ status: 200, body: { ok: true, app: 'CP Forge' } }));
+    first.start(27195);
+    await until(() => first.listening, 'first window listening');
+    let statuses = 0;
+    const second = new CompanionServer(() => {}, () => statuses++, async () => ({ status: 200, body: { ok: true, app: 'CP Forge' } }));
+    second.start(27195);
+    try {
+      await until(() => second.otherWindow, 'other window seen');
+      assert.deepStrictEqual([second.listening, second.error], [false, 'Another VS Code window has port 27195']);
+      const seen = statuses;
+      first.stop();
+      await until(() => second.listening, 'took the port over', 8000);
+      assert.deepStrictEqual([second.otherWindow, second.error], [false, undefined]);
+      assert.strictEqual(statuses, seen + 1, 'the panel heard once, not at every try');
+    } finally {
+      first.stop();
+      second.stop();
+    }
+    // A port held by something else (cph) is reported as such, with no retries.
+    const other = http.createServer((q, r) => r.end('cph'));
+    await new Promise((r) => other.listen(27194, '127.0.0.1', r));
+    const third = new CompanionServer(() => {}, () => {});
+    third.start(27194);
+    try {
+      await until(() => third.error, 'busy');
+      await new Promise((r) => setTimeout(r, 200));
+      assert.deepStrictEqual([third.otherWindow, third.error], [false, 'Port 27194 is busy (cph or another tool is using it)']);
+    } finally {
+      third.stop();
+      other.close();
+    }
+  });
   await test('problems from the local server are cleaned before use', () => {
     const { cleanProblem } = require(path.join(out, 'companion'));
     assert.strictEqual(cleanProblem(null), undefined);
@@ -595,6 +646,10 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(storage.sanitizeName('../../etc/passwd'), 'etc_passwd');
     assert.strictEqual(storage.sanitizeName('A. Watermelon'), 'A_Watermelon');
     assert.strictEqual(storage.sanitizeName('C:\\Windows\\x'), 'C_Windows_x');
+    // Cyrillic titles (Codeforces gyms) become readable Latin names instead of just the letter.
+    assert.strictEqual(storage.sanitizeName('B. Димаш и его работа'), 'B_Dimash_i_ego_rabota');
+    assert.strictEqual(storage.sanitizeName('C. Щука и Ёжик'), 'C_Shchuka_i_Ezhik');
+    assert.strictEqual(storage.sanitizeName('D. Қазақ тілі'), 'D_Qazaq_tili');
     assert.strictEqual(storage.sanitizeName('CON'), 'CON_');
     assert.strictEqual(storage.sanitizeName('com1'), 'com1_');
     assert.strictEqual(storage.sanitizeName('Console'), 'Console');
@@ -1122,6 +1177,8 @@ async function runJudge(cr, input, expected, extra = {}) {
     msg({ type: 'importResult', ok: false, pending: true, site: 'codeforces', message: 'Codeforces asked for a browser check: getting the problem through your browser…' });
     const button = () => dom.window.document.querySelector('[data-act="formImport"]');
     assert.ok(button().disabled && button().querySelector('.spinner'), 'spinner while the browser fetches');
+    const createBtn = () => dom.window.document.querySelector('[data-act="formSubmit"]');
+    assert.ok(createBtn().disabled, 'no half-filled problem while the import is under way');
     assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
     msg({ type: 'importResult', ok: true, open: true, site: 'codeforces', message: 'Imported from Codeforces through your browser: 1 sample.', patch: { ...patch, name: 'A. Binur' } });
     assert.ok(!button().disabled, 'Import works again');

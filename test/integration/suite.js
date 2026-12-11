@@ -293,5 +293,31 @@ exports.run = async function () {
   assert.match(s.results.g1.message, /found 42/);
   log(`interactive: judged by the interactor (${s.results.g1.transcript.split('\n').length} lines of conversation); hint ${s.hint.size} → ${s.hint.fits}`);
 
+  // Two problems whose names are only a letter (titles in Japanese) stay in two files.
+  await vscode.workspace.getConfiguration('cpforge').update('askLanguage', false, vscode.ConfigurationTarget.Workspace);
+  const post = (body) =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, method: 'POST' }, (res) => {
+        res.resume();
+        res.on('end', resolve);
+      });
+      req.on('error', reject);
+      req.end(JSON.stringify(body));
+    });
+  const jp = (contest) => ({ name: 'A - 積雪深差', group: `AtCoder ${contest}`, url: `https://atcoder.jp/contests/${contest}/tasks/${contest}_1?lang=en`, tests: [{ input: `${contest}\n`, output: '1\n' }] });
+  await post(jp('abc001'));
+  await until(() => api.viewState().fileName === 'A.cpp', 'first letter-only problem');
+  await post(jp('abc002'));
+  await until(() => api.viewState().fileName === 'A_2.cpp', 'second one in its own file');
+  const a1 = JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A.cpp.json'), 'utf8'));
+  const a2 = JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A_2.cpp.json'), 'utf8'));
+  assert.deepStrictEqual([a1.url, a1.tests[0].input, a2.url, a2.tests[0].input], ['https://atcoder.jp/contests/abc001/tasks/abc001_1', 'abc001\n', 'https://atcoder.jp/contests/abc002/tasks/abc002_1', 'abc002\n']);
+  // The same problem again updates its own file; a Competitive Companion link with an import token is cleaned.
+  await post({ ...jp('abc001'), url: `https://atcoder.jp/contests/abc001/tasks/abc001_1#cpforge-import=${'0'.repeat(32)}:27121` });
+  await until(() => api.viewState().fileName === 'A.cpp', 'same problem, same file');
+  assert.ok(!fs.existsSync(path.join(ws, 'A_3.cpp')));
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(ws, '.cpforge', 'A.cpp.json'), 'utf8')).url, 'https://atcoder.jp/contests/abc001/tasks/abc001_1');
+  log('letter-only names: another problem gets its own file (A_2.cpp), the same one reuses it; links are cleaned');
+
   log('ALL E2E CHECKS PASSED');
 };

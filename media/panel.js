@@ -662,7 +662,8 @@
       );
     }
 
-    const ready = String(d.name || '').trim().length > 0 && !form.busy;
+    // While an import is under way the problem is about to be created from it: no half-filled one first.
+    const ready = String(d.name || '').trim().length > 0 && !form.busy && !form.importing;
     return `<main class="wrap form">
       <div class="form-head">
         <button class="ib" data-act="formCancel" title="Back">${ICON.back}</button>
@@ -704,7 +705,7 @@
     const pv = app.querySelector('[data-preview]');
     if (pv) pv.textContent = pathPreview();
     const submit = /** @type {HTMLButtonElement|null} */ (app.querySelector('[data-act="formSubmit"]'));
-    if (submit) submit.disabled = !String(d.name || '').trim() || !!form.busy;
+    if (submit) submit.disabled = !String(d.name || '').trim() || !!form.busy || !!form.importing;
   }
 
   // ---------------------------------------------------------------- events
@@ -756,7 +757,7 @@
         render();
         return;
       case 'formSubmit': {
-        if (!form || form.busy || !String(form.data.name || '').trim()) return;
+        if (!form || form.busy || form.importing || !String(form.data.name || '').trim()) return;
         form.busy = true;
         form.error = '';
         post(form.mode === 'create' ? 'createProblem' : 'updateProblem', { form: Object.assign({}, form.data) });

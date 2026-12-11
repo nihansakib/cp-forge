@@ -919,6 +919,43 @@ export async function importProblem(
 }
 
 /**
+ * A problem's link without what CP Forge or the browser added: the one-time token of an import
+ * through the browser ("#cpforge-import=…", which Competitive Companion copies along) and the
+ * language switches of Codeforces and AtCoder (`locale`, `lang`).
+ */
+export function cleanProblemUrl(url: string | undefined): string | undefined {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    if (/^#cpforge/.test(u.hash)) u.hash = '';
+    if (/(^|\.)codeforces\.com$|^atcoder\.jp$/.test(u.hostname)) {
+      u.searchParams.delete('locale');
+      u.searchParams.delete('lang');
+    }
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The same problem behind different links (Codeforces shows a contest problem under /problemset
+ * too): host, path and the query that some judges need, without language switches or fragments.
+ */
+export function problemKey(url: string): string {
+  try {
+    const u = new URL(cleanProblemUrl(url)!);
+    u.hash = '';
+    let p = u.pathname.replace(/\/+$/, '');
+    const m = /(^|\.)codeforces\.com$/.test(u.hostname) && p.match(/^\/problemset\/problem\/(\d+)\/(\w+)$/);
+    if (m) p = `/contest/${m[1]}/problem/${m[2]}`;
+    return `${u.hostname.replace(/^www\./, '').toLowerCase()}${p}${u.search}`.toLowerCase();
+  } catch {
+    return url;
+  }
+}
+
+/**
  * What a judge's link alone tells about a problem (its letter and contest), for the form while the
  * page itself has to come from the browser. Undefined for links it cannot read.
  */

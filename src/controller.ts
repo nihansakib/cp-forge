@@ -1058,10 +1058,11 @@ export class Controller implements vscode.Disposable {
       vscode.window.setStatusBarMessage(`CP Forge: ${cp.name} was not created (no language chosen)`, 5000);
       return;
     }
-    const file = path.join(dir, base + lang.extensions[0]);
+    const url = webUrl(sites.cleanProblemUrl(cp.url));
+    const { file } = this.problemFile(dir, base, lang.extensions[0], url);
     fs.mkdirSync(dir, { recursive: true });
     if (!fs.existsSync(file)) {
-      fs.writeFileSync(file, renderTemplate(lang.id, { problemName: cp.name, url: cp.url, group: cp.group }, c.templates));
+      fs.writeFileSync(file, renderTemplate(lang.id, { problemName: cp.name, url, group: cp.group }, c.templates));
     }
 
     const prev = storage.load(file) ?? this.problems.get(file);
@@ -1070,7 +1071,7 @@ export class Controller implements vscode.Disposable {
       ...(prev ?? {}),
       version: 1,
       name: cp.name,
-      url: webUrl(cp.url),
+      url,
       group: cp.group,
       timeLimit: cp.timeLimit,
       memoryLimit: cp.memoryLimit,
@@ -1162,7 +1163,9 @@ export class Controller implements vscode.Disposable {
       await this.openWeb(e.url);
       const send = this.server.listening
         ? "Opened the problem in your browser: click Competitive Companion's green + there and it arrives here."
-        : `Opened the problem in your browser, but CP Forge is not listening on port ${this.server.port} (${this.server.error ?? 'stopped'}), so Competitive Companion cannot send it yet. Use Fix at the bottom of the panel.`;
+        : this.server.otherWindow
+          ? 'Opened the problem in your browser, but another VS Code window has CP Forge\'s port, so problems from the browser go to that window. Import there, or close that window: this one then takes over.'
+          : `Opened the problem in your browser, but CP Forge is not listening on port ${this.server.port} (${this.server.error ?? 'stopped'}), so Competitive Companion cannot send it yet. Use Fix at the bottom of the panel.`;
       const why =
         e.reason === 'blocked'
           ? `${e.site?.name} asked for a browser check, so CP Forge could not download it.`
@@ -1185,9 +1188,11 @@ export class Controller implements vscode.Disposable {
     for (const [t, x] of this.pendingImports) if (Date.now() - x.created > BROWSER_IMPORT_TTL) this.pendingImports.delete(t);
     const pending: PendingImport = { url, site: site.name, created: Date.now() };
     this.pendingImports.set(token, pending);
-    // What the link tells (letter, contest) goes in the form now; the page brings the full name and samples.
-    const patch = { url: url.split(/[?#]/)[0], ...sites.guessFromUrl(url) };
+    // The link goes in the form now. Without CP Forge Submit the page may never come, so what the
+    // link tells (letter, contest) goes in too; with it, the full name follows in a moment.
+    const known = { url: sites.cleanProblemUrl(url) };
     const installed = !!this.ctx.globalState.get<number>(BROWSER_SEEN_KEY);
+    const patch = installed ? known : { ...known, ...sites.guessFromUrl(url) };
     const help = installed ? undefined : 'browserHelp';
     const openTab = async () => {
       pending.tab = true;
@@ -1216,14 +1221,14 @@ export class Controller implements vscode.Disposable {
     };
     // Just after VS Code started, an installed CP Forge Submit has not connected yet: give it a moment.
     if (this.server.browsers === 0 && installed && Date.now() - this.serverStarted < BROWSER_LINK_GRACE) {
-      this.importReply({ ok: false, pending: true, site: site.id, patch, message: `${site.name} asked for a browser check: waiting for CP Forge Submit to connect…` });
+      this.importReply({ ok: false, pending: true, site: site.id, patch: known, message: `${site.name} asked for a browser check: waiting for CP Forge Submit to connect…` });
       while (this.server.browsers === 0 && Date.now() - this.serverStarted < BROWSER_LINK_GRACE) await new Promise((r) => setTimeout(r, 250));
     }
     if (this.server.tell({ type: 'import', token, url }) === 0) {
       await openTab();
       return;
     }
-    this.importReply({ ok: false, pending: true, site: site.id, patch, message: `${site.name} asked for a browser check: getting the problem through your browser…` });
+    this.importReply({ ok: false, pending: true, site: site.id, patch: known, message: `${site.name} asked for a browser check: getting the problem through your browser…` });
     setTimeout(() => {
       if (!pending.done && !pending.tab && this.pendingImports.get(token) === pending) void openTab();
     }, BROWSER_FETCH_WAIT);
@@ -1321,9 +1326,9 @@ export class Controller implements vscode.Disposable {
     let base = String(f.fileName ?? '').trim();
     if (base.toLowerCase().endsWith(ext)) base = base.slice(0, -ext.length);
     base = storage.sanitizeName(base || name) || 'problem';
-    const file = path.join(dir, base + ext);
-
-    const url = webUrl(String(f.url ?? '').trim());
+    const url = webUrl(sites.cleanProblemUrl(String(f.url ?? '').trim()));
+    // A file named by the user is theirs to replace; a name made from the problem's moves aside for another problem.
+    const { file } = String(f.fileName ?? '').trim() ? { file: path.join(dir, base + ext) } : this.problemFile(dir, base, ext, url);
     const group = String(f.group ?? '').trim() || undefined;
     const info = { problemName: name, url, group };
     let source: string;
@@ -1594,6 +1599,21 @@ export class Controller implements vscode.Disposable {
     this.refresh();
   }
 
+  /**
+   * The file for a problem: `base + ext`, unless that file holds another problem (another link),
+   * then `base_2 + ext`, `base_3`… Names that are only a letter (a title in Japanese, say) would
+   * otherwise mix problems of different contests in one file.
+   */
+  private problemFile(dir: string, base: string, ext: string, url: string | undefined): { file: string } {
+    for (let i = 1; i < 100; i++) {
+      const file = path.join(dir, (i === 1 ? base : `${base}_${i}`) + ext);
+      if (!fs.existsSync(file)) return { file };
+      const prev = storage.load(file) ?? this.problems.get(file);
+      if (!url || !prev?.url || sites.problemKey(prev.url) === sites.problemKey(url)) return { file };
+    }
+    return { file: path.join(dir, `${base}_${Date.now()}${ext}`) };
+  }
+
   private startServer(port: number) {
     this.serverStarted = Date.now();
     this.server.start(port);
@@ -1642,6 +1662,14 @@ export class Controller implements vscode.Disposable {
 
   private async serverHelp() {
     const port = cfg().port;
+    if (this.server.otherWindow) {
+      const b = await vscode.window.showInformationMessage(
+        `Another VS Code window with CP Forge is using port ${port}. Problems from Competitive Companion and imports through the browser go to that window. This window takes the port over by itself when that one closes.`,
+        'Change port',
+      );
+      if (b === 'Change port') await vscode.commands.executeCommand('workbench.action.openSettings', 'cpforge.port');
+      return;
+    }
     const a = await vscode.window.showWarningMessage(
       `CP Forge cannot listen on port ${port}, probably because the cph extension is using it. Disable cph (CP Forge replaces it), or pick another port and add it under "Custom ports" in Competitive Companion's settings.`,
       'Open cph',

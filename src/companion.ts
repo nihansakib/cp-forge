@@ -33,6 +33,9 @@ export class CompanionServer {
   port = 0;
   listening = false;
   error?: string;
+  /** The port belongs to CP Forge in another VS Code window (this one takes over when that closes). */
+  otherWindow = false;
+  private retry?: NodeJS.Timeout;
 
   constructor(
     private readonly onProblem: (p: CompanionProblem) => void,
@@ -68,20 +71,30 @@ export class CompanionServer {
   start(port: number): void {
     this.stop();
     this.port = port;
-    this.error = undefined;
+    // The last error stays until this attempt ends, so a window waiting for the port stays quiet.
     const handler = (req: http.IncomingMessage, res: http.ServerResponse) => this.handle(req, res);
     const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => this.upgrade(req, socket, head);
     const srv = http.createServer(handler);
     srv.on('upgrade', upgrade);
     srv.on('error', (e: NodeJS.ErrnoException) => {
-      this.listening = false;
-      this.error = e.code === 'EADDRINUSE' ? `Port ${port} is busy (cph or another tool is using it)` : `Listener error: ${e.message}`;
-      this.onStatus();
+      if (e.code !== 'EADDRINUSE') {
+        this.setState(false, `Listener error: ${e.message}`, false);
+        return;
+      }
+      // Another VS Code window with CP Forge? Then wait for it to close and take the port over.
+      void isCpForge(port).then((mine) => {
+        if (this.server !== srv) return;
+        if (!mine) {
+          this.setState(false, `Port ${port} is busy (cph or another tool is using it)`, false);
+          return;
+        }
+        this.setState(false, `Another VS Code window has port ${port}`, true);
+        this.retry = setTimeout(() => {
+          if (this.server === srv) this.start(port);
+        }, 5000);
+      });
     });
-    srv.listen({ port, host: '127.0.0.1' }, () => {
-      this.listening = true;
-      this.onStatus();
-    });
+    srv.listen({ port, host: '127.0.0.1' }, () => this.setState(true, undefined, false));
     this.server = srv;
     // "localhost" may resolve to ::1 first; listen there too when possible (failures are fine).
     const v6 = http.createServer(handler);
@@ -91,7 +104,17 @@ export class CompanionServer {
     this.extra = v6;
   }
 
+  /** Tells the panel only about changes (a window waiting for the port tries every 5 s). */
+  private setState(listening: boolean, error: string | undefined, otherWindow: boolean): void {
+    const changed = listening !== this.listening || error !== this.error || otherWindow !== this.otherWindow;
+    this.listening = listening;
+    this.error = error;
+    this.otherWindow = otherWindow;
+    if (changed) this.onStatus();
+  }
+
   stop(): void {
+    clearTimeout(this.retry);
     for (const s of this.peers.keys()) s.destroy();
     this.peers.clear();
     this.server?.close();
@@ -274,6 +297,25 @@ export function cleanProblem(raw: unknown): CompanionProblem | undefined {
     tests,
     ...(batchId && batchSize ? { batch: { id: batchId, size: batchSize } } : {}),
   };
+}
+
+/** Whether CP Forge (in another VS Code window) answers on this port. */
+function isCpForge(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/cpforge/ping', timeout: 2000 }, (res) => {
+      let text = '';
+      res.on('data', (c: Buffer) => (text += c.toString('utf8')));
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(text).app === 'CP Forge');
+        } catch {
+          resolve(false);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+  });
 }
 
 /**
