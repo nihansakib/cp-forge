@@ -634,3 +634,25 @@ pre.out.tx .tx-more { color: var(--fg-4); font-family: var(--ui); font-style: it
 .cx span { font-variant-numeric: tabular-nums; }
 .cx-to { color: var(--fg-4); }
 .cx b { font-weight: 600; color: var(--fg-2); letter-spacing: 0.01em; }
+
+/* ---------------------------------------------------------------- compact problem form */
+.wrap.form .form-head { margin-bottom: 10px; }
+.wrap.form .form-titles h2 { margin-top: 3px; font-size: 15px; }
+.wrap.form .fgroup { gap: 8px; padding: 10px; margin-bottom: 8px; }
+.wrap.form .fgroup-title { font-size: 10px; }
+.wrap.form .ffield { gap: 3px; }
+.wrap.form .fl { font-size: 10px; }
+.wrap.form input.text, .wrap.form .ffield input[type='number'], .wrap.form .ffield input[type='url'] { height: 27px; padding: 0 8px; font-size: 12px; }
+.wrap.form .ffield select, .wrap.form .import-row select, .wrap.form .import-row .btn, .wrap.form .inline-row .btn { height: 27px; font-size: 12px; }
+.wrap.form select { background-position: calc(100% - 13px) 11px, calc(100% - 9px) 11px; }
+.wrap.form .ffield .affix { bottom: 7px; font-size: 10.5px; }
+.wrap.form .two { gap: 8px; }
+.wrap.form .ftest-head { padding: 3px 4px 3px 9px; }
+.wrap.form .ftest-head > span { font-size: 11px; }
+.wrap.form .ftest-grid { gap: 6px; padding: 6px; }
+.wrap.form .ftest-grid label { gap: 3px; }
+.wrap.form .ftest-grid textarea { font-size: 11.5px; }
+.wrap.form .fgroup > .btn.wide { height: 28px; }
+.wrap.form .form-actions { padding-top: 8px; }
+.wrap.form .form-actions .btn { height: 30px; font-size: 12.5px; }
+.wrap.form .path-preview { margin: 3px 0 4px; font-size: 11px; }
