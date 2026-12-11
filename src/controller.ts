@@ -1271,7 +1271,8 @@ export class Controller implements vscode.Disposable {
       site: p.site,
       message:
         `Imported from ${p.siteName}${fromBrowser ? ' through your browser' : ''}: ${facts.join(', ')}.` +
-        (p.interactive ? ' Interactive: judge it with an interactor (Create Interactor after creating the problem).' : ''),
+        (p.interactive ? ' Interactive: judge it with an interactor (Create Interactor after creating the problem).' : '') +
+        ' Check it, then click Create problem.',
       patch: {
         name: p.name,
         group: p.group ?? '',

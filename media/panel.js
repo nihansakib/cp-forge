@@ -115,13 +115,7 @@
       // A patch before the problem arrives holds what is known already (its link).
       if (m.patch) Object.assign(form.data, m.patch);
       form.importNote = { kind: m.ok ? 'ok' : m.opened || m.pending ? 'info' : 'err', text: m.message, action: m.action };
-      // An imported problem is created right away (in the language chosen in the form) and opens.
-      const create = m.ok && m.patch && form.mode === 'create' && !form.busy && String(form.data.name || '').trim();
-      if (create) {
-        form.busy = true;
-        form.error = '';
-        post('createProblem', { form: Object.assign({}, form.data) });
-      }
+      // The imported problem fills the form; Create problem makes it, after a look or a change.
       persist();
       render();
     } else if (m.type === 'closeForm' && form) {

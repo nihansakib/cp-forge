@@ -1224,7 +1224,7 @@ async function runJudge(cr, input, expected, extra = {}) {
   };
   const TOKEN = '0123456789abcdef0123456789abcdef';
   const sub = { site: 'codeforces', problem: { contest: '71', index: 'A' }, code: 'int main(){return 0;}\n', language: 'cpp', fileName: 'A.cpp' };
-  await test('panel: an imported problem is created right away', async () => {
+  await test('panel: an imported problem fills the form, Create problem makes it', async () => {
     const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', { url: 'https://panel.test/', runScripts: 'outside-only', pretendToBeVisual: true });
     const posted = [];
     dom.window.acquireVsCodeApi = () => ({ postMessage: (m) => posted.push(m), getState: () => ({}), setState() {} });
@@ -1233,7 +1233,11 @@ async function runJudge(cr, input, expected, extra = {}) {
     const msg = (data) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data }));
     msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true }, meta, formRequest: { mode: 'create', nonce: 1 } } });
     const patch = { name: 'A. Short Sort', group: 'Codeforces Round 898 (Div. 4)', url: 'https://codeforces.com/contest/1873/problem/A', timeLimit: 1000, memoryLimit: 256, tests: [{ input: '1\nabc\n', output: 'YES\n' }] };
-    msg({ type: 'importResult', ok: true, site: 'codeforces', message: 'Imported from Codeforces: 1 sample.', patch });
+    msg({ type: 'importResult', ok: true, site: 'codeforces', message: 'Imported from Codeforces: 1 sample. Check it, then click Create problem.', patch });
+    const field = (k) => dom.window.document.querySelector(`[data-form="${k}"]`);
+    assert.deepStrictEqual([field('name').value, field('group').value, field('url').value], [patch.name, patch.group, patch.url]);
+    assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 0, 'nothing created before Create problem');
+    dom.window.document.querySelector('[data-act="formSubmit"]').click();
     const created = posted.filter((m) => m.type === 'createProblem');
     assert.strictEqual(created.length, 1, 'createProblem sent once');
     assert.strictEqual(created[0].form.name, 'A. Short Sort');
@@ -1253,7 +1257,7 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
     msg({ type: 'state', state: { file: null, server: { port: 27121, listening: true, browsers: 1 }, meta, formRequest: { mode: 'create', nonce: 2 } } });
     assert.ok(doc.querySelector('.footer [data-act="browserHelp"] .led.on'), 'footer: browser connected');
-    // While the browser fetches it, Import keeps spinning; then the problem is created.
+    // While the browser fetches it, Import keeps spinning; then the form is filled.
     msg({ type: 'importResult', ok: false, pending: true, site: 'codeforces', message: 'Codeforces asked for a browser check: getting the problem through your browser…' });
     const button = () => dom.window.document.querySelector('[data-act="formImport"]');
     assert.ok(button().disabled && button().querySelector('.spinner'), 'spinner while the browser fetches');
@@ -1262,6 +1266,9 @@ async function runJudge(cr, input, expected, extra = {}) {
     assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1);
     msg({ type: 'importResult', ok: true, open: true, site: 'codeforces', message: 'Imported from Codeforces through your browser: 1 sample.', patch: { ...patch, name: 'A. Binur' } });
     assert.ok(!button().disabled, 'Import works again');
+    assert.strictEqual(field('name').value, 'A. Binur');
+    assert.strictEqual(posted.filter((m) => m.type === 'createProblem').length, 1, 'still waits for Create problem');
+    createBtn().click();
     const made = posted.filter((m) => m.type === 'createProblem');
     assert.deepStrictEqual([made.length, made[1].form.name], [2, 'A. Binur']);
     dom.window.close();

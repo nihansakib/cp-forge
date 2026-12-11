@@ -87,7 +87,7 @@ You can also open any solution file and add testcases by hand with **+ Test**.
 
 ## Import from a site
 
-At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*), pick a site and paste a link or type the problem's ID. A pasted link picks its site by itself. **Import** reads the name, contest, link, limits and samples and creates the problem right away, in the language chosen in the form: the file opens, ready for your code. To change something later, click the **settings** icon next to *Create Problem*. Press **Enter** in the link box to import.
+At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*), pick a site and paste a link or type the problem's ID. A pasted link picks its site by itself. **Import** reads the name, contest, link, limits and samples into the form; look them over, pick the language, and click **Create problem**. Press **Enter** in the link box to import.
 
 | Site | Example ID | |
 |---|---|---|
@@ -105,7 +105,7 @@ At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*)
 
 **Browser checks.** Codeforces (and now and then AtCoder or CSES) sometimes shows programs a "verify you are a browser" page instead of the problem, and private gyms and group contests only show the problem to a signed-in browser. CP Forge never answers or works around that check. Instead it asks your browser:
 
-1. With the **CP Forge Submit** browser extension (see [Submit](#submit)) running, the extension gets the page in the background, with your browser's own sign-in and checks, and the problem is created in VS Code. **No tab opens.**
+1. With the **CP Forge Submit** browser extension (see [Submit](#submit)) running, the extension gets the page in the background, with your browser's own sign-in and checks, and the form in VS Code is filled in. **No tab opens.**
 2. If the site wants its check done by hand, the extension opens the page. Once the check is done and the problem shows, it goes to VS Code, the tab closes, and VS Code comes back to the front.
 3. Without the extension, Import asks again twice, a few seconds apart (the check comes and goes), then opens the problem in your browser. Click Competitive Companion's green **+** there.
 
