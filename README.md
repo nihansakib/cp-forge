@@ -90,6 +90,8 @@ You can also open any solution file and add testcases by hand with **+ Test**.
 
 At the top of **Create Problem** (or run *CP Forge: Import Problem from a Site*), pick a site and paste a link or type the problem's ID. A pasted link picks its site by itself. **Import** reads the name, contest, link, limits and samples into the form; look them over, pick the language, and click **Create problem**. Press **Enter** in the link box to import.
 
+Statements in **any language** work (Russian, Chinese, Japanese, Spanish, Vietnamese…): limits are read in any unit (`2 секунды`, `1 秒`), interactive problems are recognized by their *Interaction* section in any language, and file names stay readable: `B_Dimash_i_ego_rabota.cpp` for a Russian title, `A_abc001.cpp` for a Japanese one (the letter and the contest). The same problem sent again in another language updates the file it already has.
+
 | Site | Example ID | |
 |---|---|---|
 | Codeforces (contests, gym, groups) | `4A`, `1900/B` | Imported (see *Browser checks* below) |

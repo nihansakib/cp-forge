@@ -2,7 +2,7 @@
   "name": "cp-forge",
   "displayName": "CP Forge",
   "description": "Competitive programming judge for VS Code: run & judge testcases, import problems by link or ID or from Competitive Companion, see time + memory, sanitizers and more.",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "publisher": "cpforge",
   "license": "MIT",
   "author": {

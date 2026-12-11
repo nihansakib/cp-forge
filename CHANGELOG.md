@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - **Run starts the tests at once**: saving or opening a problem's solution compiles it in the background (`cpforge.compileAhead`), and on macOS and Windows runs the new program once for the system's first-run check (0.3–1 s per new program). A Run after a save went from 1.2–1.3 s to 0.02–0.07 s here, more on a slower laptop. Run right after saving waits for that build instead of compiling twice; a newer save stops an older build; one file at a time. Compile errors show in the editor on save.
 - The first compile no longer waits for the precompiled `<bits/stdc++.h>` to be built (a few seconds on a slow laptop): it is built alongside, and made ready a few seconds after VS Code starts.
@@ -13,6 +13,7 @@
 - Problem links are saved without the browser's one-time import token (Competitive Companion copied it along) and without Codeforces' and AtCoder's language switches; links saved that way before are cleaned when read.
 - While Import is getting a problem, *Create problem* waits for it, so no half-filled problem is made first.
 - A second VS Code window no longer says that cph has the port: it says another CP Forge window has it, and takes the port over when that window closes.
+- The *Create problem* form is a little more compact (smaller fields and gaps), and the README screenshots show the new **Browser** light.
 - A Codeforces link with no problem behind it (a gym or contest that does not exist) now says so, instead of creating an empty problem named after another contest.
 
 ## 0.5.1
