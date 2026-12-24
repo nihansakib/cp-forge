@@ -1569,6 +1569,18 @@ async function runJudge(cr, input, expected, extra = {}) {
     bg.ask = (msg, tab) => new Promise((resolve) => bg.listener(msg, tab ? { tab: { id: 7 } } : {}, resolve));
     return bg;
   };
+  await test('browser extension: Chrome gets no Firefox keys, the Firefox build gets its own', () => {
+    // Chrome shows "Warnings" on chrome://extensions for keys it doesn't use in Manifest V3.
+    const chrome = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'browser', 'manifest.json'), 'utf8'));
+    assert.deepStrictEqual(chrome.background, { service_worker: 'background.js' });
+    assert.ok(!('browser_specific_settings' in chrome), 'gecko settings only in the Firefox build');
+    const { firefoxManifest } = require(path.join(__dirname, '..', 'scripts', 'package-browser.js'));
+    const firefox = firefoxManifest(chrome);
+    assert.deepStrictEqual(firefox.background, { scripts: ['background.js'] });
+    assert.strictEqual(firefox.browser_specific_settings.gecko.id, 'cp-forge-submit@nihansakib.com');
+    assert.deepStrictEqual({ ...firefox, background: chrome.background, browser_specific_settings: undefined },
+      { ...chrome, browser_specific_settings: undefined }, 'everything else is the same');
+  });
   await test('browser extension: Import fetches only problem pages of the three judges', () => {
     const jp = loadBackground(() => ({})).ctx.module.exports.judgePage;
     const page = (u) => jp(new URL(u));

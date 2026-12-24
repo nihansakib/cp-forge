@@ -130,7 +130,7 @@ Click **Submit to Codeforces** (or AtCoder, CSES…) under **Run All**, or run *
 2. It opens the site's submit page in your browser. The **CP Forge Submit** browser extension picks the problem and the language, puts your code in and clicks Submit, using your logged-in account in that browser.
 3. The extension follows the verdict on the site's submissions page and sends it back: the panel shows *Running on test 5*, then *Accepted · 46 ms* or *Wrong answer on test 3*, with a link to the submission.
 
-**Install the browser extension once** (Chrome, Edge, Brave): open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that *CP Forge: Install the Browser Extension* shows (or click **Browser** at the bottom of the panel). That folder keeps its place when CP Forge updates. After an update, click the extension's reload button on `chrome://extensions`. Links from VS Code must open in that browser, so it should be your default browser. The dot next to **Browser** at the bottom of the panel turns green while the extension is connected. `npm run package:browser` builds `cp-forge-submit-<version>.zip` for the Chrome Web Store.
+**Install the browser extension once** (Chrome, Edge, Brave): open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that *CP Forge: Install the Browser Extension* shows (or click **Browser** at the bottom of the panel). That folder keeps its place when CP Forge updates. After an update, click the extension's reload button on `chrome://extensions`. Links from VS Code must open in that browser, so it should be your default browser. The dot next to **Browser** at the bottom of the panel turns green while the extension is connected. `npm run package:browser` builds `cp-forge-submit-<version>.zip` for the Chrome Web Store and `cp-forge-submit-<version>-firefox.zip` for Firefox.
 
 **Send problems from the browser.** On a Codeforces, AtCoder or CSES problem page, the extension shows a **Send to VS Code** button (bottom right, while VS Code is open). It sends the problem with its name, limits and samples, in whatever language the page is in, and VS Code opens it like a problem from Competitive Companion.
 
@@ -294,7 +294,7 @@ CP Forge runs wherever desktop VS Code runs. It needs the compilers of the langu
 - **VSCodium, Cursor, Windsurf** and other VS Code based editors install the same `.vsix` (Extensions view → **⋯** → **Install from VSIX…**).
 - Browser-only VS Code (vscode.dev) is not supported: it cannot run compilers.
 
-**Browser extension** (CP Forge Submit): Chrome, Edge, Brave, Opera, Vivaldi (version 121 or newer) and Firefox 128 or newer.
+**Browser extension** (CP Forge Submit): Chrome, Edge, Brave, Opera, Vivaldi (version 121 or newer) and Firefox 128 or newer (the `-firefox.zip` of a release).
 
 **Apple Silicon**: integer division by zero does **not** crash on ARM; it silently gives 0, while Codeforces (x86) gives a runtime error. Turn on **Sanitize** to catch it.
 

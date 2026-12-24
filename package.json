@@ -410,7 +410,7 @@
     "test:sites": "npm run compile && node test/sites-live.js",
     "package": "npm run compile && vsce package",
     "test:e2e": "npm run compile && sh test/integration/run.sh",
-    "package:browser": "node -e \"const v=require('./browser/manifest.json').version;const {execSync}=require('child_process');execSync('rm -f ../cp-forge-submit-'+v+'.zip && zip -r -X ../cp-forge-submit-'+v+'.zip . -x \\\\'*.DS_Store\\\\'',{cwd:'browser',stdio:'inherit'})\""
+    "package:browser": "node scripts/package-browser.js"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
