@@ -220,6 +220,25 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 /** Pages Import may ask for, and text that only their problem pages have. */
 const IMPORT_PAGES = { 'codeforces.com': 'problem-statement', 'atcoder.jp': 'task-statement', 'cses.fi': 'task-constraints' };
+
+/**
+ * The page's address on its judge, written out with the judge's own origin: whatever VS Code
+ * sends, nothing but these three sites is ever fetched. Null for any other site or scheme.
+ */
+function judgePage(url) {
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  const rest = url.pathname.slice(1) + url.search;
+  switch (url.hostname) {
+    case 'codeforces.com':
+      return 'https://codeforces.com/' + rest;
+    case 'atcoder.jp':
+      return 'https://atcoder.jp/' + rest;
+    case 'cses.fi':
+      return 'https://cses.fi/' + rest;
+    default:
+      return null;
+  }
+}
 let link = null;
 let linking = null;
 /** After VS Code went away (closed or reloaded), it is looked for every 2 s for a minute. */
@@ -294,11 +313,11 @@ async function importJob(job, port) {
     return;
   }
   const mark = IMPORT_PAGES[url.hostname];
-  if (!/^[0-9a-f]{32}$/.test(token) || url.protocol !== 'https:' || !mark) return;
-  url.hash = '';
+  const page = judgePage(url);
+  if (!/^[0-9a-f]{32}$/.test(token) || !mark || !page) return;
   let html = '';
   try {
-    const r = await fetch(url.href, { credentials: 'include', cache: 'no-store' });
+    const r = await fetch(page, { credentials: 'include', cache: 'no-store' });
     const text = await r.text();
     if (r.ok && text.includes(mark)) html = text;
   } catch {
@@ -311,7 +330,7 @@ async function importJob(job, port) {
     return;
   }
   // A check (or a sign-in) is waiting for the user: show the page, and tell VS Code it is open.
-  const tab = await chrome.tabs.create({ url: `${url.href}#cpforge-import=${token}:${port}`, active: true });
+  const tab = await chrome.tabs.create({ url: `${page}#cpforge-import=${token}:${port}`, active: true });
   if (tab && tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   await post({ tab: true });
 }
@@ -336,4 +355,4 @@ chrome.alarms.get('cpforge-link').then((a) => a || chrome.alarms.create('cpforge
 void connect();
 
 // Exposed for test/smoke.js (which loads this file with a fake chrome object).
-if (typeof module !== 'undefined' && module.exports) module.exports = { badgeFor, connect, importJob };
+if (typeof module !== 'undefined' && module.exports) module.exports = { badgeFor, connect, importJob, judgePage };

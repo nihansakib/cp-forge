@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, site parsers that broke, new algorithm snippets
 
 ## Set up
 
-You need Node.js 20+, VS Code, a C++ compiler (g++ or clang++) and Python 3.
+You need Node.js 22+, VS Code, a C++ compiler (g++ or clang++) and Python 3.
 
 ```sh
 npm install

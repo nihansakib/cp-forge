@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- CP Forge Submit writes out the judge's own address (`https://codeforces.com/`, `https://atcoder.jp/`, `https://cses.fi/`) for every page Import asks it to fetch, so nothing else can be fetched whatever VS Code sends. It also refuses a link with a port or a user name. The extension behaves the same otherwise.
+- Building the extension uses vsce 4, which no longer pulls in `cheerio` and `domutils` (Dependabot alert for `domutils`), and the tests use jsdom 31 (`parse5` advisory). `npm audit` finds nothing. CI and releases run on Node.js 22, which vsce 4 needs; contributors need Node.js 22 too.
+
 ## 0.6.0
 
 - **Run starts the tests at once**: saving or opening a problem's solution compiles it in the background (`cpforge.compileAhead`), and on macOS and Windows runs the new program once for the system's first-run check (0.3–1 s per new program). A Run after a save went from 1.2–1.3 s to 0.02–0.07 s here, more on a slower laptop. Run right after saving waits for that build instead of compiling twice; a newer save stops an older build; one file at a time. Compile errors show in the editor on save.

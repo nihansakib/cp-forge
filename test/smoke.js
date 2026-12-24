@@ -1569,6 +1569,22 @@ async function runJudge(cr, input, expected, extra = {}) {
     bg.ask = (msg, tab) => new Promise((resolve) => bg.listener(msg, tab ? { tab: { id: 7 } } : {}, resolve));
     return bg;
   };
+  await test('browser extension: Import fetches only the three judges, at their own origin', () => {
+    const jp = loadBackground(() => ({})).ctx.module.exports.judgePage;
+    const page = (u) => jp(new URL(u));
+    assert.strictEqual(page('https://codeforces.com/gym/422752/problem/A?locale=en#x'), 'https://codeforces.com/gym/422752/problem/A?locale=en');
+    assert.strictEqual(page('https://atcoder.jp/contests/abc300/tasks/abc300_a'), 'https://atcoder.jp/contests/abc300/tasks/abc300_a');
+    assert.strictEqual(page('https://cses.fi/problemset/task/1068'), 'https://cses.fi/problemset/task/1068');
+    for (const bad of [
+      'http://codeforces.com/contest/4/problem/A',
+      'https://codeforces.com.evil.example/contest/4/problem/A',
+      'https://evil.example/codeforces.com/contest/4/problem/A',
+      'https://user:pw@codeforces.com/contest/4/problem/A',
+      'https://codeforces.com:8443/contest/4/problem/A',
+      'https://m1.codeforces.com/contest/4/problem/A',
+      'file:///etc/passwd',
+    ]) assert.strictEqual(page(bad), null, bad);
+  });
   await test('browser extension: toolbar badge per verdict, popup checks VS Code', async () => {
     const bg = loadBackground((url) => ({
       body: url.endsWith('/cpforge/ping') ? { ok: true, version: '0.4.0' } : url.endsWith('/cpforge/import') ? { ok: true, name: 'A. Watermelon' } : { code: 'x', site: 'codeforces', problem: { index: 'A' } },
