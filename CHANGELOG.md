@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- CP Forge Submit writes out the judge's own address (`https://codeforces.com/`, `https://atcoder.jp/`, `https://cses.fi/`) for every page Import asks it to fetch, so nothing else can be fetched whatever VS Code sends. It also refuses a link with a port or a user name. The extension behaves the same otherwise.
+- CP Forge Submit fetches only a problem page for Import (`/contest/N/problem/X`, `/gym/…`, `/contests/…/tasks/…`, `/problemset/task/N`), on Codeforces, AtCoder or CSES. It rebuilds the address from its checked and encoded parts with the judge's own origin, so nothing else can be fetched whatever VS Code sends. Links with a port or a user name are refused, and only the page-language setting is kept from the query. The extension behaves the same otherwise.
 - Building the extension uses vsce 4, which no longer pulls in `cheerio` and `domutils` (Dependabot alert for `domutils`), and the tests use jsdom 31 (`parse5` advisory). `npm audit` finds nothing. CI and releases run on Node.js 22, which vsce 4 needs; contributors need Node.js 22 too.
 
 ## 0.6.0

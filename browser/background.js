@@ -221,24 +221,41 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 /** Pages Import may ask for, and text that only their problem pages have. */
 const IMPORT_PAGES = { 'codeforces.com': 'problem-statement', 'atcoder.jp': 'task-statement', 'cses.fi': 'task-constraints' };
 
+/** Problem pages Import may fetch, per judge: nothing else on these sites, and no other site. */
+const PROBLEM_PATHS = {
+  'codeforces.com': /^(?:contest\/\d+\/problem|gym\/\d+\/problem|problemset\/problem\/\d+|group\/[\w-]+\/contest\/\d+\/problem)\/\w+$/,
+  'atcoder.jp': /^contests\/[\w-]+\/tasks\/[\w-]+$/,
+  'cses.fi': /^[\w-]+\/task\/\d+$/,
+};
+/** The page language VS Code may ask for: Codeforces' `locale`, AtCoder's `lang`. */
+const LANGUAGE_PARAM = { 'codeforces.com': 'locale', 'atcoder.jp': 'lang' };
+
 /**
- * The page's address on its judge, written out with the judge's own origin: whatever VS Code
- * sends, nothing but these three sites is ever fetched. Null for any other site or scheme.
+ * The problem page's address on its judge, rebuilt from its checked parts with the judge's own
+ * origin: whatever VS Code sends, only a problem page of these three judges is ever fetched.
+ * Null for anything else (another site or page, http, a port, a user name).
  */
 function judgePage(url) {
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  const rest = url.pathname.slice(1) + url.search;
+  const parts = url.pathname.split('/').filter(Boolean);
+  const pattern = PROBLEM_PATHS[url.hostname];
+  if (!pattern || !parts.every((p) => /^[\w-]{1,64}$/.test(p)) || !pattern.test(parts.join('/'))) return null;
+  const path = parts.map((p) => encodeURIComponent(p)).join('/');
+  const key = LANGUAGE_PARAM[url.hostname];
+  const lang = key ? url.searchParams.get(key) : null;
+  const query = lang && /^[a-z]{2}$/.test(lang) ? `?${key}=${encodeURIComponent(lang)}` : '';
   switch (url.hostname) {
     case 'codeforces.com':
-      return 'https://codeforces.com/' + rest;
+      return 'https://codeforces.com/' + path + query;
     case 'atcoder.jp':
-      return 'https://atcoder.jp/' + rest;
+      return 'https://atcoder.jp/' + path + query;
     case 'cses.fi':
-      return 'https://cses.fi/' + rest;
+      return 'https://cses.fi/' + path;
     default:
       return null;
   }
 }
+
 let link = null;
 let linking = null;
 /** After VS Code went away (closed or reloaded), it is looked for every 2 s for a minute. */

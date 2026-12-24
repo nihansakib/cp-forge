@@ -1569,12 +1569,17 @@ async function runJudge(cr, input, expected, extra = {}) {
     bg.ask = (msg, tab) => new Promise((resolve) => bg.listener(msg, tab ? { tab: { id: 7 } } : {}, resolve));
     return bg;
   };
-  await test('browser extension: Import fetches only the three judges, at their own origin', () => {
+  await test('browser extension: Import fetches only problem pages of the three judges', () => {
     const jp = loadBackground(() => ({})).ctx.module.exports.judgePage;
     const page = (u) => jp(new URL(u));
-    assert.strictEqual(page('https://codeforces.com/gym/422752/problem/A?locale=en#x'), 'https://codeforces.com/gym/422752/problem/A?locale=en');
-    assert.strictEqual(page('https://atcoder.jp/contests/abc300/tasks/abc300_a'), 'https://atcoder.jp/contests/abc300/tasks/abc300_a');
-    assert.strictEqual(page('https://cses.fi/problemset/task/1068'), 'https://cses.fi/problemset/task/1068');
+    for (const [u, want] of [
+      ['https://codeforces.com/gym/422752/problem/A?locale=en#x', 'https://codeforces.com/gym/422752/problem/A?locale=en'],
+      ['https://codeforces.com/contest/1900/problem/B1', 'https://codeforces.com/contest/1900/problem/B1'],
+      ['https://codeforces.com/problemset/problem/4/A?locale=ru&x=1', 'https://codeforces.com/problemset/problem/4/A?locale=ru'],
+      ['https://codeforces.com/group/AbC-12/contest/5/problem/C', 'https://codeforces.com/group/AbC-12/contest/5/problem/C'],
+      ['https://atcoder.jp/contests/abc300/tasks/abc300_a?lang=en', 'https://atcoder.jp/contests/abc300/tasks/abc300_a?lang=en'],
+      ['https://cses.fi/problemset/task/1068/', 'https://cses.fi/problemset/task/1068'],
+    ]) assert.strictEqual(page(u), want, u);
     for (const bad of [
       'http://codeforces.com/contest/4/problem/A',
       'https://codeforces.com.evil.example/contest/4/problem/A',
@@ -1582,8 +1587,15 @@ async function runJudge(cr, input, expected, extra = {}) {
       'https://user:pw@codeforces.com/contest/4/problem/A',
       'https://codeforces.com:8443/contest/4/problem/A',
       'https://m1.codeforces.com/contest/4/problem/A',
+      'https://codeforces.com/settings/general',
+      'https://codeforces.com/search?query=problem-statement',
+      'https://codeforces.com/contest/4/problem/A/../../../settings',
+      'https://codeforces.com/contest/4/problem/%2E%2E',
+      'https://atcoder.jp/settings',
+      'https://cses.fi/logout',
       'file:///etc/passwd',
     ]) assert.strictEqual(page(bad), null, bad);
+    assert.strictEqual(page('https://codeforces.com/contest/4/problem/A?locale=en%26x'), 'https://codeforces.com/contest/4/problem/A', 'a language that is not two letters is left out');
   });
   await test('browser extension: toolbar badge per verdict, popup checks VS Code', async () => {
     const bg = loadBackground((url) => ({
